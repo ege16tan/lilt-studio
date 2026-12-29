@@ -85,6 +85,15 @@
         <audio id="line-audio" preload="auto"></audio>
         <button id="btn-play-span" class="btn btn-primary" type="button">Ausschnitt abspielen</button>
         <button id="btn-loop-toggle" class="btn btn-ghost" type="button" aria-pressed="false">Loop</button>
+        <label class="rate-field" for="playback-rate">
+          <span class="field-label">Tempo</span>
+          <select id="playback-rate" aria-label="Wiedergabe-Geschwindigkeit">
+            <option value="1" selected>1×</option>
+            <option value="0.75">0,75×</option>
+            <option value="0.5">0,5× (langsam)</option>
+            <option value="0.25">0,25× (sehr langsam)</option>
+          </select>
+        </label>
         <input id="span-progress" class="span-progress" type="range" min="0" max="1000" value="0" step="1" aria-label="Position im Ausschnitt">
         <span id="span-time" class="span-time">00:00.00 / 00:00.00</span>
       </div>
@@ -94,6 +103,7 @@
       <div class="line-editor-controls">
         <button id="btn-tap" class="btn btn-primary btn-tap" type="button">Wort setzen – beim Singen tippen</button>
         <button id="btn-redistribute" class="btn btn-ghost" type="button">Gleichmäßig verteilen</button>
+        <button id="btn-reset" class="btn btn-ghost" type="button">Reset</button>
       </div>
       <p id="line-editor-hint" class="hint"></p>
     </section>
