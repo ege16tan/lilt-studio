@@ -38,7 +38,7 @@
     lineWords: byId('line-words'),
     btnTap: byId('btn-tap'),
     btnRedistribute: byId('btn-redistribute'),
-    btnReset: byId('btn-reset'),
+    btnResetAll: byId('btn-reset-all'),
     lineEditorHint: byId('line-editor-hint'),
     warningsCard: byId('warnings-card'),
     warningsList: byId('warnings-list'),
@@ -822,7 +822,7 @@
     if (els.lineEditorHint) {
       els.lineEditorHint.textContent = ready
         ? 'Starte den Ausschnitt und tippe auf „Wort setzen“, sobald das nächste Wort beginnt. Tippe ein Wort direkt an, um es neu zu setzen.'
-        : 'Kein Song geladen: Der Ausschnitt kann nicht abgespielt werden. Nutze „Gleichmäßig verteilen“ oder die Tabelle unten.';
+        : 'Kein Song geladen: Der Ausschnitt kann nicht abgespielt werden. Nutze „Reset (diese Zeile)“ oder die Tabelle unten.';
     }
 
     updatePlayState();
@@ -1009,7 +1009,7 @@
     renderOutput();
     renderStats();
     renderTable();
-    showToast('Zeile gleichmäßig verteilt.');
+    showToast('Zeile zurückgesetzt – du kannst neu tippen.');
   }
 
   function resetAllTimings() {
@@ -1408,7 +1408,7 @@
   }
   if (els.btnTap) { els.btnTap.addEventListener('click', tapWord); }
   if (els.btnRedistribute) { els.btnRedistribute.addEventListener('click', redistributeLine); }
-  if (els.btnReset) { els.btnReset.addEventListener('click', resetAllTimings); }
+  if (els.btnResetAll) { els.btnResetAll.addEventListener('click', resetAllTimings); }
   if (els.playbackRate) { els.playbackRate.addEventListener('change', setPlaybackRateFromUi); }
   if (els.lineWords) { els.lineWords.addEventListener('click', handleChipClick); }
 
