@@ -1,0 +1,133 @@
+<noscript>
+  <p class="noscript">Dieser Editor braucht JavaScript. Bitte aktiviere JavaScript in deinem Browser und lade die Seite neu.</p>
+</noscript>
+
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">E</div>
+      <div class="brand-text">
+        <h1>ELRC Studio</h1>
+        <p class="subtitle">Wort-für-Wort-Timing für Enhanced LRC – direkt im Browser, ohne Internet.</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="card" id="input-card" aria-labelledby="input-title">
+      <h2 id="input-title"><span class="step">1</span>Song hinzufügen</h2>
+      <p class="hint">Wähle eine Audiodatei. Titel, Interpret und synchronisierte Lyrics werden aus den Metadaten gelesen. Sind synchrone Lyrics drin, werden sie automatisch übernommen.</p>
+
+      <div class="song-pick">
+        <label class="btn btn-primary file-btn" for="song-input">Song auswählen</label>
+        <input id="song-input" class="sr-only" type="file" accept="audio/*,.mp3,.m4a,.flac,.ogg,.oga,.opus,.wav" aria-label="Audiodatei auswählen">
+        <button id="btn-sample" class="btn btn-ghost" type="button">Demo ohne Song</button>
+        <button id="btn-clear" class="btn btn-ghost" type="button">Alles leeren</button>
+      </div>
+
+      <div id="song-info" class="song-info hidden">
+        <div class="song-info-text">
+          <strong id="song-title" class="song-title"></strong>
+          <span id="song-meta" class="song-meta"></span>
+        </div>
+        <span id="song-lyrics-badge" class="badge badge-neutral">Lese Metadaten …</span>
+      </div>
+
+      <details id="manual-lrc" class="manual-lrc">
+        <summary>LRC von Hand einfügen oder bearbeiten</summary>
+        <label class="field" for="lrc-input">
+          <span class="field-label">LRC (mit Zeilen-Timestamps)</span>
+          <textarea id="lrc-input" rows="8" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="[ar:Künstlerin]&#10;[ti:Titel]&#10;[00:12.00]Erste Zeile des Songs&#10;[00:15.80]Zweite Zeile des Songs"></textarea>
+        </label>
+        <div class="controls">
+          <label class="field field-inline" for="timing-mode">
+            <span class="field-label">Timing-Ebene</span>
+            <select id="timing-mode">
+              <option value="word" selected>Wort-Timing</option>
+              <option value="syllable">Silben-Timing</option>
+            </select>
+          </label>
+          <button id="btn-interpolate" class="btn btn-primary" type="button">Timestamps neu interpolieren</button>
+        </div>
+      </details>
+    </section>
+
+    <section class="card" id="output-card" aria-labelledby="output-title">
+      <h2 id="output-title"><span class="step">✓</span>Enhanced LRC</h2>
+      <p class="hint">Fertige ELRC mit einem Zeitstempel pro Wort. Kopiere sie oder lade sie als Datei herunter.</p>
+
+      <div class="chips" id="stats" aria-live="polite"></div>
+
+      <pre id="elrc-output" class="code-output is-empty" tabindex="0" aria-label="Ergebnis im Enhanced-LRC-Format">– noch keine Ausgabe –</pre>
+
+      <div class="actions">
+        <button id="btn-copy" class="btn btn-primary" type="button" disabled>Kopieren</button>
+        <a id="btn-download" class="btn btn-ghost is-disabled" download="song.elrc.lrc" aria-disabled="true" role="button">Herunterladen</a>
+      </div>
+    </section>
+
+    <section class="card card-wide" id="lines-card" aria-labelledby="lines-title">
+      <h2 id="lines-title"><span class="step">2</span>Zeilen</h2>
+      <p class="hint">Tippe eine Zeile an. Dann hörst du nur den Ausschnitt dieser Zeile und setzt die Wörter Wort für Wort.</p>
+      <p class="empty-state visible" id="lines-empty">Noch keine Zeilen. Lade einen Song mit synchronisierten Lyrics oder füge oben eine LRC von Hand ein.</p>
+      <ol id="line-list" class="line-list"></ol>
+    </section>
+
+    <section class="card card-wide hidden" id="line-editor" aria-labelledby="line-editor-title">
+      <div class="line-editor-head">
+        <h2 id="line-editor-title"><span class="step">W</span>Zeile bearbeiten</h2>
+        <button id="btn-close-editor" class="btn btn-ghost" type="button">Schließen</button>
+      </div>
+      <p id="line-editor-range" class="line-editor-range"></p>
+      <pre id="line-editor-text" class="line-editor-text" aria-label="Text der Zeile"></pre>
+
+      <div class="player">
+        <audio id="line-audio" preload="auto"></audio>
+        <button id="btn-play-span" class="btn btn-primary" type="button">Ausschnitt abspielen</button>
+        <button id="btn-loop-toggle" class="btn btn-ghost" type="button" aria-pressed="false">Loop</button>
+        <input id="span-progress" class="span-progress" type="range" min="0" max="1000" value="0" step="1" aria-label="Position im Ausschnitt">
+        <span id="span-time" class="span-time">00:00.00 / 00:00.00</span>
+      </div>
+
+      <div id="line-words" class="word-chips"></div>
+
+      <div class="line-editor-controls">
+        <button id="btn-tap" class="btn btn-primary btn-tap" type="button">Wort setzen – beim Singen tippen</button>
+        <button id="btn-redistribute" class="btn btn-ghost" type="button">Gleichmäßig verteilen</button>
+      </div>
+      <p id="line-editor-hint" class="hint"></p>
+    </section>
+
+    <section class="card card-wide hidden" id="warnings-card" aria-labelledby="warnings-title">
+      <h2 id="warnings-title"><span class="step">!</span>Bitte nachprüfen</h2>
+      <ul id="warnings-list"></ul>
+    </section>
+
+    <section class="card card-wide" id="table-card" aria-labelledby="table-title">
+      <h2 id="table-title"><span class="step">3</span>Zeitstempel prüfen</h2>
+      <p class="hint">Start und Ende jedes Worts sind editierbar. Der Beginn des ersten Worts kommt fest aus dem Zeilen-Timestamp.</p>
+
+      <div class="table-wrap">
+        <table id="timing-table" class="hidden">
+          <thead>
+            <tr>
+              <th scope="col">Zeile</th>
+              <th scope="col">Wort</th>
+              <th scope="col">Start</th>
+              <th scope="col">Ende</th>
+              <th scope="col">Quelle</th>
+            </tr>
+          </thead>
+          <tbody id="timing-body"></tbody>
+        </table>
+      </div>
+      <p class="empty-state" id="table-empty">Noch keine Zeitstempel. Lade einen Song oder füge eine LRC ein und interpoliere.</p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <small>Alle Wort-Zeitstempel werden aus den Zeilen-Timestamps geschätzt. Höre zur Kontrolle mit und korrigiere die Werte in der Tabelle.</small>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</div>
