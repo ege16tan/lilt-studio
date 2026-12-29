@@ -32,11 +32,13 @@
     audio: byId('line-audio'),
     btnPlaySpan: byId('btn-play-span'),
     btnLoopToggle: byId('btn-loop-toggle'),
+    playbackRate: byId('playback-rate'),
     spanProgress: byId('span-progress'),
     spanTime: byId('span-time'),
     lineWords: byId('line-words'),
     btnTap: byId('btn-tap'),
     btnRedistribute: byId('btn-redistribute'),
+    btnReset: byId('btn-reset'),
     lineEditorHint: byId('line-editor-hint'),
     warningsCard: byId('warnings-card'),
     warningsList: byId('warnings-list'),
@@ -71,6 +73,7 @@
     span: null,
     tapCursor: 1,
     loop: false,
+    rate: 1,
     rafId: null
   };
 
@@ -427,6 +430,7 @@
     if (a) {
       a.src = state.audioUrl;
       try { a.load(); } catch (e) { /* ignore */ }
+      applyPlaybackRate();
     }
   }
 
@@ -454,6 +458,22 @@
     var playing = !!(a && audioReady() && !a.paused && !a.ended);
     if (els.btnPlaySpan) { els.btnPlaySpan.textContent = playing ? 'Pause' : 'Ausschnitt abspielen'; }
     if (els.btnLoopToggle) { els.btnLoopToggle.setAttribute('aria-pressed', state.loop ? 'true' : 'false'); }
+  }
+
+  function applyPlaybackRate() {
+    var a = els.audio;
+    var rate = Number(state.rate);
+    if (!isFinite(rate) || rate <= 0) { rate = 1; }
+    if (a) {
+      try { a.defaultPlaybackRate = rate; } catch (e) { /* ignore */ }
+      try { a.playbackRate = rate; } catch (e) { /* ignore */ }
+    }
+  }
+
+  function setPlaybackRateFromUi() {
+    var v = els.playbackRate ? Number(els.playbackRate.value) : 1;
+    state.rate = (isFinite(v) && v > 0) ? v : 1;
+    applyPlaybackRate();
   }
 
   function currentPosMs() {
@@ -992,6 +1012,32 @@
     showToast('Zeile gleichmäßig verteilt.');
   }
 
+  function resetAllTimings() {
+    if (!state.doc || !state.result || !state.result.ok) {
+      showToast('Noch keine Zeilen zum Zurücksetzen.', true);
+      return;
+    }
+    var fresh;
+    try {
+      fresh = C.interpolate(state.doc, { mode: state.mode });
+    } catch (e) {
+      fresh = null;
+    }
+    if (!fresh || !fresh.ok) {
+      showToast('Zurücksetzen nicht möglich.', true);
+      return;
+    }
+    state.result = fresh;
+    var line = getActiveLine();
+    if (line) {
+      var words = line.words || [];
+      state.span = { startMs: line.timeMs, endMs: words.length ? words[words.length - 1].endMs : line.timeMs };
+      state.tapCursor = nextUnsetIndex(line);
+    }
+    renderAll();
+    showToast('Alle Zeiten zurückgesetzt – du kannst neu tippen.');
+  }
+
   function togglePlaySpan() {
     var a = els.audio;
     if (!audioReady()) {
@@ -1362,10 +1408,13 @@
   }
   if (els.btnTap) { els.btnTap.addEventListener('click', tapWord); }
   if (els.btnRedistribute) { els.btnRedistribute.addEventListener('click', redistributeLine); }
+  if (els.btnReset) { els.btnReset.addEventListener('click', resetAllTimings); }
+  if (els.playbackRate) { els.playbackRate.addEventListener('change', setPlaybackRateFromUi); }
   if (els.lineWords) { els.lineWords.addEventListener('click', handleChipClick); }
 
   if (els.audio) {
     els.audio.addEventListener('loadedmetadata', function () {
+      applyPlaybackRate();
       applyPendingAudio();
       updateSongInfo();
       if (state.activeLineIndex !== null) { updateSpanUi(currentPosMs()); }
