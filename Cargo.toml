@@ -1,3 +1,3 @@
 [workspace]
-members = ["crates/lilt-core"]
+members = ["crates/lilt-core", "crates/lilt-studio"]
 resolver = "3"

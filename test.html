@@ -1,0 +1,4637 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="ELRC Studio: Enhanced-LRC-Editor mit Song-Ausschnitt, Wort-Timing, Interpolation und Export. Läuft offline im Browser.">
+<title>ELRC Studio – Wort-Timing für LRC</title>
+<style>
+/* ELRC Studio — design system. Self-contained, no external fonts or URLs. */
+
+:root {
+  /* Color tokens (light: warm paper / ink / indigo / coral) */
+  --bg: #f6f1e7;
+  --bg-grad: radial-gradient(1200px 600px at 10% -10%, #fff8ea 0%, rgba(255, 248, 234, 0) 60%),
+             radial-gradient(900px 500px at 110% 0%, #ece6fb 0%, rgba(236, 230, 251, 0) 55%);
+  --surface: #fffdf8;
+  --surface-2: #f9f4ea;
+  --ink: #1f1b2e;
+  --ink-soft: #3c3652;
+  --muted: #6b6478;
+  --line: #e6dccb;
+  --line-strong: #d3c6b0;
+  --accent: #3b2fb3;
+  --accent-hover: #2f2496;
+  --accent-ink: #ffffff;
+  --accent-soft: #ece8ff;
+  --highlight: #e8603c;
+  --highlight-soft: #fde8e0;
+  --ok: #1c7a52;
+  --ok-soft: #dff3e8;
+  --warn: #a35c00;
+  --warn-soft: #fdf0d5;
+  --danger: #b42318;
+  --danger-soft: #fde4e1;
+  --code-bg: #211d33;
+  --code-ink: #f3efe6;
+  --code-muted: #b9b1d6;
+  --focus: #e8603c;
+
+  --radius: 16px;
+  --radius-sm: 10px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 1px 2px rgba(31, 27, 46, .06), 0 1px 1px rgba(31, 27, 46, .04);
+  --shadow: 0 10px 30px -12px rgba(31, 27, 46, .22), 0 2px 6px rgba(31, 27, 46, .06);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+  --fs-xs: 0.78rem;
+  --fs-sm: 0.875rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.2rem;
+  --fs-xl: 1.55rem;
+  --fs-2xl: clamp(1.7rem, 1.3rem + 1.6vw, 2.3rem);
+  --dur: 140ms;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15131d;
+    --bg-grad: radial-gradient(1000px 500px at 10% -10%, #241f3a 0%, rgba(36, 31, 58, 0) 60%),
+               radial-gradient(900px 500px at 110% 0%, #2a1d24 0%, rgba(42, 29, 36, 0) 55%);
+    --surface: #1e1b2b;
+    --surface-2: #262236;
+    --ink: #f4f0e8;
+    --ink-soft: #dcd5ea;
+    --muted: #a79fb8;
+    --line: #35304a;
+    --line-strong: #4a4363;
+    --accent: #8f82ff;
+    --accent-hover: #a59aff;
+    --accent-ink: #15131d;
+    --accent-soft: #2d2752;
+    --highlight: #ff8a66;
+    --highlight-soft: #3a2420;
+    --ok: #5fd39c;
+    --ok-soft: #1b3329;
+    --warn: #f2b24c;
+    --warn-soft: #3a2e17;
+    --danger: #ff8a7e;
+    --danger-soft: #3c1f1c;
+    --code-bg: #100e18;
+    --code-ink: #f3efe6;
+    --code-muted: #a79fb8;
+    --focus: #ff8a66;
+    --shadow: 0 10px 30px -12px rgba(0, 0, 0, .6), 0 2px 6px rgba(0, 0, 0, .3);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
+  }
+}
+
+/* ---------- Base ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  line-height: 1.55;
+  color: var(--ink);
+  background-color: var(--bg);
+  background-image: var(--bg-grad);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--highlight); color: #fff; }
+h1, h2, h3, p { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+.hidden { display: none !important; }
+a { color: var(--accent); }
+
+.app {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4) var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* ---------- Header ---------- */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.brand-mark {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  background: linear-gradient(145deg, var(--accent) 0%, #6a4de0 55%, var(--highlight) 130%);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 1.45rem;
+  letter-spacing: -0.02em;
+  box-shadow: 0 8px 18px -8px rgba(59, 47, 179, .7), inset 0 1px 0 rgba(255, 255, 255, .25);
+  transform: rotate(-4deg);
+}
+.brand-text { min-width: 0; }
+.brand-text h1 {
+  font-size: var(--fs-2xl);
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  font-weight: 800;
+}
+.brand-text .subtitle {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* ---------- Layout ---------- */
+.layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-5);
+  align-items: start;
+}
+@media (min-width: 880px) {
+  .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .card-wide { grid-column: 1 / -1; }
+}
+
+/* ---------- Cards ---------- */
+.card {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-5);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.card h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--fs-lg);
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+.step {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+#warnings-card .step { background: var(--highlight); color: #fff; box-shadow: 0 0 0 4px var(--highlight-soft); }
+#warnings-card { border-color: color-mix(in srgb, var(--highlight) 35%, var(--line)); background: linear-gradient(180deg, color-mix(in srgb, var(--highlight-soft) 45%, var(--surface)) 0%, var(--surface) 90px); }
+.hint { color: var(--muted); font-size: var(--fs-sm); margin-top: calc(var(--space-1) * -1); }
+
+/* ---------- Form fields ---------- */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.field-label {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.field-label small, .field-label em {
+  font-style: normal;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.field-inline {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.field-inline .field-label { white-space: nowrap; }
+textarea, select, .time-input {
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--ink);
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), background-color var(--dur) var(--ease);
+}
+textarea {
+  min-height: 160px;
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  line-height: 1.6;
+  resize: vertical;
+  tab-size: 2;
+}
+textarea::placeholder { color: var(--muted); opacity: .8; }
+textarea:hover, select:hover, .time-input:hover { border-color: var(--muted); }
+textarea:focus, select:focus, .time-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 44px;
+  padding: 0 40px 0 var(--space-4);
+  font-weight: 600;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236b6478' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+}
+
+/* ---------- Controls & buttons ---------- */
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px dashed var(--line-strong);
+}
+.controls .field-inline { flex: 1 1 100%; }
+.controls select { flex: 1 1 140px; }
+@media (min-width: 560px) {
+  .controls .field-inline { flex: 0 1 auto; }
+  .controls select { flex: none; }
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 46px;
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease), transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.btn:active { transform: translateY(1px) scale(.99); }
+.btn[disabled], .btn:disabled, .btn[aria-disabled="true"] {
+  opacity: .5;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 8px 18px -10px var(--accent), inset 0 1px 0 rgba(255, 255, 255, .18);
+}
+.btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.btn-ghost {
+  background: transparent;
+  color: var(--ink-soft);
+  border-color: var(--line-strong);
+}
+.btn-ghost:hover:not(:disabled) { background: var(--surface-2); border-color: var(--muted); color: var(--ink); }
+.btn-block { width: 100%; }
+
+/* ---------- Output ---------- */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-height: 30px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+.chip-accent { background: var(--highlight-soft); border-color: color-mix(in srgb, var(--highlight) 35%, var(--line)); color: var(--ink); }
+.chip-accent::before { background: var(--highlight); }
+
+.code-output {
+  margin: 0;
+  min-height: 240px;
+  max-height: 52vh;
+  overflow: auto;
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-5);
+  border-radius: var(--radius-sm);
+  background-color: var(--code-bg);
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 27px, rgba(255, 255, 255, .045) 27px, rgba(255, 255, 255, .045) 28px);
+  background-attachment: local;
+  color: var(--code-ink);
+  border: 1px solid #2d2846;
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  line-height: 28px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  tab-size: 2;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), inset 4px 0 0 var(--highlight);
+  caret-color: var(--highlight);
+}
+.code-output:empty::before { content: "Die fertige Enhanced-LRC-Datei erscheint hier …"; color: var(--code-muted); font-style: italic; }
+.code-output::selection, .code-output *::selection { background: var(--highlight); color: #fff; }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.actions .btn { flex: 1 1 150px; }
+
+/* ---------- Warnings ---------- */
+#warnings-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.warn-item {
+  position: relative;
+  padding: var(--space-3) var(--space-4) var(--space-3) 40px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+.warn-item::before {
+  content: "!";
+  position: absolute;
+  left: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--warn);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+/* ---------- Table ---------- */
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.table-wrap::-webkit-scrollbar { height: 10px; }
+.table-wrap::-webkit-scrollbar-track { background: var(--surface-2); }
+.table-wrap::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; border: 2px solid var(--surface-2); }
+.table-wrap { scrollbar-color: var(--line-strong) var(--surface-2); scrollbar-width: thin; }
+
+#timing-table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+#timing-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  text-align: left;
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-2);
+  color: var(--ink-soft);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line-strong);
+}
+#timing-table tbody td {
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+#timing-table tbody tr:last-child td { border-bottom: 0; }
+#timing-table tbody tr:hover td { background: color-mix(in srgb, var(--accent-soft) 35%, transparent); }
+#timing-table tbody tr.line-start td { border-top: 2px solid var(--line-strong); }
+#timing-table tbody tr.line-start:first-child td { border-top: 0; }
+
+.cell-line {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.cell-line .line-time { display: block; color: var(--highlight); font-weight: 700; }
+.cell-word {
+  font-weight: 650;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.cell-time {
+  width: 118px;
+  white-space: nowrap;
+}
+.time-input {
+  width: 108px;
+  height: 38px;
+  padding: 0 var(--space-3);
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.time-input.invalid, tr.row-error .time-input {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+tr.row-error td { background: color-mix(in srgb, var(--danger-soft) 55%, transparent); }
+.cell-source { white-space: nowrap; }
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.5;
+}
+.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.badge-original { background: var(--ok-soft); color: var(--ok); }
+.badge-interpolated { background: var(--warn-soft); color: var(--warn); }
+.badge-line { background: var(--accent-soft); color: var(--accent); }
+
+.empty-state {
+  display: none;
+  padding: var(--space-5);
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.empty-state.visible { display: block; }
+
+/* ---------- Footer ---------- */
+.foot {
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  padding: var(--space-2) 0 0;
+  line-height: 1.6;
+}
+.foot strong { color: var(--ink-soft); }
+.foot code, .foot kbd {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+}
+
+/* ---------- Toast ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom, 0px) + 16px);
+  z-index: 50;
+  transform: translate(-50%, 16px);
+  max-width: calc(100vw - 32px);
+  padding: 12px 20px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--bg);
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  box-shadow: var(--shadow);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- Mobile refinements ---------- */
+@media (max-width: 559px) {
+  .app { padding: var(--space-4) var(--space-3) var(--space-5); gap: var(--space-4); }
+  .card { padding: var(--space-4); border-radius: 14px; gap: var(--space-3); }
+  .brand-mark { width: 44px; height: 44px; border-radius: 13px; font-size: 1.2rem; }
+  .controls .btn { flex: 1 1 100%; }
+  .actions .btn { flex: 1 1 100%; }
+  .code-output { max-height: 40vh; font-size: 0.8rem; }
+  .toast { border-radius: 14px; width: calc(100vw - 32px); text-align: center; }
+}
+
+/* ---------- Motion preferences ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- Print (optional quick export of the lyric sheet) ---------- */
+@media print {
+  body { background: #fff; }
+  .card, .card#input-card, .actions, .controls, .foot, .toast { box-shadow: none; }
+  .code-output { max-height: none; background: #fff; color: #000; border: 1px solid #999; box-shadow: none; }
+}
+
+/* ============================================================
+   ELRC Studio 2 – Schritte (Ansichten), Stepper, Gefahrenzone, Export
+   ============================================================ */
+
+/* ---------- Stepper (im Header, eigene Zeile) ---------- */
+.stepper {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 75%, transparent);
+  box-shadow: var(--shadow-sm);
+  min-width: 0;
+}
+.stepper-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-soft);
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  line-height: 1.15;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.stepper-btn:hover:not(:disabled):not(.is-active) {
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--ink);
+}
+.stepper-num {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.stepper-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stepper-btn.is-active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 8px 18px -12px var(--accent);
+}
+.stepper-btn.is-active .stepper-num {
+  background: var(--accent-ink);
+  border-color: transparent;
+  color: var(--accent);
+}
+.stepper-btn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+/* ---------- Ansichten (nur eine ist sichtbar) ---------- */
+.layout {
+  display: block;
+}
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+.view > .card {
+  width: 100%;
+  min-width: 0;
+}
+.view > .card.card-wide { grid-column: auto; }
+
+/* ---------- Gefahrenzone: alles zurücksetzen (getrennt vom Zeilen-Reset) ---------- */
+.danger-card {
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+  box-shadow: none;
+  padding: var(--space-2) var(--space-3);
+}
+.danger-zone {
+  min-width: 0;
+}
+.danger-zone > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  border-radius: 8px;
+}
+.danger-zone > summary::-webkit-details-marker { display: none; }
+.danger-zone > summary::before {
+  content: "▸";
+  display: inline-block;
+  transition: transform var(--dur) var(--ease);
+}
+.danger-zone[open] > summary { color: var(--ink-soft); }
+.danger-zone[open] > summary::before { transform: rotate(90deg); }
+.danger-zone > .hint { margin: 0 0 var(--space-3); }
+
+.btn-danger {
+  background: transparent;
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+}
+.btn-danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* ---------- Export: letzte Aktion der App ---------- */
+.export-actions {
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px dashed var(--line-strong);
+}
+.export-actions .btn {
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 54px;
+  font-size: 1rem;
+  white-space: normal;
+  text-align: center;
+}
+
+/* ---------- Mobile: Stepper kompakt, Labels dürfen umbrechen ---------- */
+@media (max-width: 559px) {
+  .app { gap: var(--space-4); }
+  .top { gap: var(--space-3); }
+  .stepper { gap: 4px; padding: 4px; border-radius: 14px; }
+  .stepper-btn {
+    flex-direction: column;
+    gap: 3px;
+    min-height: 56px;
+    padding: 6px 2px;
+    font-size: 0.76rem;
+    border-radius: 10px;
+  }
+  .stepper-label { overflow: visible; text-overflow: clip; white-space: nowrap; max-width: 100%; }
+  .stepper-num { width: 20px; height: 20px; font-size: 0.7rem; }
+  .view { gap: var(--space-4); }
+  .danger-card { padding: var(--space-1) var(--space-3); }
+}
+
+@media (min-width: 560px) and (max-width: 879px) {
+  .stepper-btn { gap: 6px; padding: 6px 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepper-btn, .danger-zone > summary::before { transition: none; }
+}
+
+@media print {
+  .stepper, .danger-card { display: none !important; }
+}
+
+/* ELRC Studio — song picker, line list and line editor (loaded after style.css). */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Song picker ---------- */
+.file-btn {
+  position: relative;
+  cursor: pointer;
+}
+.file-btn:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.song-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.song-pick .btn { min-height: 46px; }
+
+.song-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius-sm);
+  min-width: 0;
+}
+.song-info-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 160px;
+}
+.song-title {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.song-meta {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.song-info .badge { flex: none; }
+.badge-neutral {
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+
+/* ---------- Manual LRC disclosure ---------- */
+details.manual-lrc {
+  margin-top: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+}
+details.manual-lrc > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 36px;
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  color: var(--accent);
+  border-radius: 8px;
+}
+details.manual-lrc > summary::-webkit-details-marker { display: none; }
+details.manual-lrc > summary::before {
+  content: "▸";
+  display: inline-block;
+  transition: transform var(--dur) var(--ease);
+}
+details.manual-lrc[open] > summary::before { transform: rotate(90deg); }
+details.manual-lrc[open] > summary { margin-bottom: var(--space-3); }
+details.manual-lrc[open] {
+  padding-bottom: var(--space-4);
+  background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+}
+details.manual-lrc .field { margin-bottom: var(--space-3); }
+
+/* ---------- Line list ---------- */
+.line-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.line-row { margin: 0; }
+button.line-item {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 12px 14px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease),
+    transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+button.line-item:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+button.line-item:active { transform: translateY(0) scale(.995); }
+button.line-item:focus-visible { outline-offset: 2px; }
+button.line-item.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow-sm);
+}
+.line-no {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+button.line-item.is-active .line-no { background: var(--surface); }
+.line-text {
+  color: var(--ink);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.line-state {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.line-state.is-edited {
+  color: var(--warn);
+  background: var(--warn-soft);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+}
+.line-arrow {
+  color: var(--accent);
+  font-size: 1.3rem;
+  line-height: 1;
+  font-weight: 700;
+}
+button.line-item.is-active .line-arrow { color: var(--highlight); }
+
+/* ---------- Line editor ---------- */
+#line-editor {
+  border: 2px solid var(--accent);
+  background: linear-gradient(180deg, var(--accent-soft) 0%, var(--surface) 160px);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.line-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.line-editor-head h2 { margin: 0; }
+.line-editor-range {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  margin-top: calc(var(--space-1) * -1);
+}
+.line-editor-text {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--font-sans);
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--highlight);
+  border-radius: var(--radius-sm);
+}
+
+.player {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.player .btn { min-height: 44px; }
+.rate-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rate-field select {
+  width: auto;
+  flex: none;
+  min-height: 44px;
+  padding: 0 34px 0 12px;
+  font-size: var(--fs-sm);
+}
+.span-progress {
+  flex: 1 1 160px;
+  min-width: 120px;
+  height: 28px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.span-progress:disabled { opacity: .5; cursor: not-allowed; }
+.span-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+#btn-loop-toggle[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* ---------- Word chips ---------- */
+.word-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+.word-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  text-align: center;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease),
+    color var(--dur) var(--ease), transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.word-chip:hover:not(:disabled) { border-color: var(--accent); }
+.word-chip:active:not(:disabled) { transform: scale(.97); }
+.word-chip:focus-visible { outline-offset: 2px; }
+.word-chip:disabled { cursor: default; opacity: .65; }
+.word-chip-text { font-weight: 600; line-height: 1.2; }
+.word-chip-time {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  line-height: 1.2;
+}
+.word-chip.is-fixed {
+  cursor: default;
+  border-style: dashed;
+  background: var(--surface-2);
+}
+.word-chip.is-fixed .word-chip-time { color: var(--muted); }
+.word-chip.is-manual {
+  background: var(--ok-soft);
+  border-color: var(--ok);
+}
+.word-chip.is-manual .word-chip-time { color: var(--ok); }
+.word-chip.is-next {
+  border: 2px solid var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  animation: chip-pulse 1.4s ease-in-out infinite;
+}
+.word-chip.is-next .word-chip-time { color: var(--accent); font-weight: 700; }
+.word-chip.is-next::after {
+  content: "tippen";
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--accent);
+  line-height: 1;
+}
+.word-chip.is-current {
+  background: var(--highlight);
+  border-color: var(--highlight);
+  color: #fff;
+}
+.word-chip.is-current .word-chip-time,
+.word-chip.is-next.is-current .word-chip-time,
+.word-chip.is-next.is-current::after { color: #fff; }
+@media (prefers-color-scheme: dark) {
+  .word-chip.is-current { color: #15131d; }
+  .word-chip.is-current .word-chip-time,
+  .word-chip.is-next.is-current .word-chip-time,
+  .word-chip.is-next.is-current::after { color: #15131d; }
+}
+@keyframes chip-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+  50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 6%, transparent); }
+}
+
+/* ---------- Editor controls ---------- */
+.line-editor-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.btn-tap {
+  flex: 1 1 260px;
+  min-height: 60px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.btn-tap:active:not(:disabled) { transform: scale(.985); }
+#line-editor-hint { margin-top: 0; }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 559px) {
+  .song-pick { flex-direction: column; align-items: stretch; }
+  .song-pick .btn { width: 100%; }
+  button.line-item {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "no text state" ". text state";
+    row-gap: 2px;
+    align-items: start;
+  }
+  .line-no { grid-area: no; justify-self: start; align-self: start; }
+  .line-text { grid-area: text; }
+  .line-state { grid-area: state; align-self: start; }
+  .line-arrow { display: none; }
+  #line-editor { padding: var(--space-4); }
+  .line-editor-text { font-size: 1.08rem; }
+  .btn-tap { flex-basis: 100%; width: 100%; }
+  .word-chip { flex: 1 1 auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.line-item,
+  .word-chip,
+  details.manual-lrc > summary::before { transition: none; }
+  .word-chip.is-next { animation: none; }
+  button.line-item:hover { transform: none; }
+}
+
+/* ============================================================
+   ELRC Studio 2 – Strophen, Strophen-Abschluss, Editor-Label
+   ============================================================ */
+
+/* ---------- Fortschritt im Kartenkopf ---------- */
+#stanza-progress {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: calc(var(--space-1) * -1);
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  max-width: 100%;
+}
+#stanza-progress:empty { display: none; }
+
+/* ---------- Strophen in der Zeilenliste ---------- */
+#line-list.line-list {
+  gap: var(--space-4);
+}
+.stanza-group {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface-2) 65%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.stanza-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  padding: 0 var(--space-1);
+}
+.stanza-title {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.stanza-head .stanza-progress {
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+ol.stanza-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+ol.stanza-lines > li {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+ol.stanza-lines > li::marker { content: ""; }
+button.line-item { width: 100%; }
+
+/* ---------- Strophen-Label im Editor ---------- */
+.editor-stanza {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.5;
+}
+.editor-stanza:empty { display: none; }
+
+/* ---------- Abschluss der Strophe: nächster Schritt ---------- */
+.next-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--ok-soft);
+  border: 1px solid color-mix(in srgb, var(--ok) 35%, transparent);
+}
+.next-actions .btn,
+#btn-next-stanza,
+#btn-to-lyrics {
+  width: 100%;
+  min-height: 56px;
+  padding: 10px var(--space-4);
+  font-size: 1.02rem;
+  white-space: normal;
+  text-align: center;
+}
+#btn-next-stanza {
+  background: linear-gradient(135deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 60%, var(--highlight)) 100%);
+  color: var(--accent-ink);
+  box-shadow: 0 10px 22px -12px var(--accent), inset 0 1px 0 rgba(255, 255, 255, .2);
+  animation: next-pop 220ms var(--ease);
+}
+#btn-next-stanza:hover:not(:disabled) { filter: brightness(1.06); }
+#btn-to-lyrics {
+  background: var(--ok);
+  color: #fff;
+  box-shadow: 0 10px 22px -12px var(--ok), inset 0 1px 0 rgba(255, 255, 255, .2);
+  animation: next-pop 220ms var(--ease);
+}
+@media (prefers-color-scheme: dark) {
+  #btn-to-lyrics { color: #15131d; }
+}
+@keyframes next-pop {
+  from { opacity: 0; transform: translateY(6px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 559px) {
+  .stanza-group { padding: var(--space-2); border-radius: 12px; }
+  #line-editor { gap: var(--space-3); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #btn-next-stanza, #btn-to-lyrics { animation: none; }
+}
+
+</style>
+</head>
+<body>
+<noscript>
+  <p class="noscript">Dieser Editor braucht JavaScript. Bitte aktiviere JavaScript in deinem Browser und lade die Seite neu.</p>
+</noscript>
+
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">E</div>
+      <div class="brand-text">
+        <h1>ELRC Studio</h1>
+        <p class="subtitle">Wort-für-Wort-Timing für Enhanced LRC – direkt im Browser, ohne Internet.</p>
+      </div>
+    </div>
+    <nav id="stepper" class="stepper" aria-label="Schritte">
+      <button class="stepper-btn is-active" type="button" data-step="song" aria-current="step"><span class="stepper-num">1</span><span class="stepper-label">Song</span></button>
+      <button class="stepper-btn" type="button" data-step="lines" disabled><span class="stepper-num">2</span><span class="stepper-label">Zeilen</span></button>
+      <button class="stepper-btn" type="button" data-step="table" disabled><span class="stepper-num">3</span><span class="stepper-label">Prüfen</span></button>
+      <button class="stepper-btn" type="button" data-step="export" disabled><span class="stepper-num">4</span><span class="stepper-label">Lyrics</span></button>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <!-- Schritt 1: Song & Lyrics -->
+    <section class="view" id="view-song" aria-label="Schritt 1: Song und Lyrics">
+      <div class="card" id="input-card" aria-labelledby="input-title">
+        <h2 id="input-title">Song hinzufügen</h2>
+        <p class="hint">Wähle eine Audiodatei. Titel, Interpret und synchronisierte Lyrics werden aus den Metadaten gelesen. Sind synchrone Lyrics drin, werden sie automatisch übernommen.</p>
+
+        <div class="song-pick">
+          <label class="btn btn-primary file-btn" for="song-input">Song auswählen</label>
+          <input id="song-input" class="sr-only" type="file" accept="audio/*,.mp3,.m4a,.flac,.ogg,.oga,.opus,.wav" aria-label="Audiodatei auswählen">
+          <button id="btn-sample" class="btn btn-ghost" type="button">Demo ohne Song</button>
+          <button id="btn-clear" class="btn btn-ghost" type="button">Alles leeren</button>
+        </div>
+
+        <div id="song-info" class="song-info hidden">
+          <div class="song-info-text">
+            <strong id="song-title" class="song-title"></strong>
+            <span id="song-meta" class="song-meta"></span>
+          </div>
+          <span id="song-lyrics-badge" class="badge badge-neutral">Lese Metadaten …</span>
+        </div>
+
+        <details id="manual-lrc" class="manual-lrc">
+          <summary>LRC von Hand einfügen oder bearbeiten</summary>
+          <label class="field" for="lrc-input">
+            <span class="field-label">LRC (mit Zeilen-Timestamps)</span>
+            <textarea id="lrc-input" rows="8" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="[ar:Künstlerin]&#10;[ti:Titel]&#10;[00:12.00]Erste Zeile des Songs&#10;[00:15.80]Zweite Zeile des Songs"></textarea>
+          </label>
+          <div class="controls">
+            <label class="field field-inline" for="timing-mode">
+              <span class="field-label">Timing-Ebene</span>
+              <select id="timing-mode">
+                <option value="word" selected>Wort-Timing</option>
+                <option value="syllable">Silben-Timing</option>
+              </select>
+            </label>
+            <button id="btn-interpolate" class="btn btn-primary" type="button">Zeilen aufbauen</button>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- Schritt 2: Zeilen timen -->
+    <section class="view hidden" id="view-lines" aria-label="Schritt 2: Zeilen timen">
+      <div class="card card-wide" id="lines-card" aria-labelledby="lines-title">
+        <h2 id="lines-title">Zeilen</h2>
+        <p class="hint">Tippe eine Zeile an. Dann hörst du nur den Ausschnitt dieser Zeile und setzt die Wörter Wort für Wort.</p>
+        <p id="stanza-progress" class="stanza-progress"></p>
+        <p class="empty-state visible" id="lines-empty">Noch keine Zeilen. Lade einen Song mit synchronisierten Lyrics oder füge oben eine LRC von Hand ein.</p>
+        <ol id="line-list" class="line-list"></ol>
+      </div>
+
+      <div class="card card-wide hidden" id="line-editor" aria-labelledby="line-editor-title">
+        <div class="line-editor-head">
+          <h2 id="line-editor-title"><span class="step">W</span>Zeile bearbeiten</h2>
+          <span id="editor-stanza" class="editor-stanza"></span>
+          <button id="btn-close-editor" class="btn btn-ghost" type="button">Schließen</button>
+        </div>
+        <p id="line-editor-range" class="line-editor-range"></p>
+        <pre id="line-editor-text" class="line-editor-text" aria-label="Text der Zeile"></pre>
+
+        <div class="player">
+          <audio id="line-audio" preload="auto"></audio>
+          <button id="btn-play-span" class="btn btn-primary" type="button">Ausschnitt abspielen</button>
+          <button id="btn-loop-toggle" class="btn btn-ghost" type="button" aria-pressed="false">Loop</button>
+          <label class="rate-field" for="playback-rate">
+            <span class="field-label">Tempo</span>
+            <select id="playback-rate" aria-label="Wiedergabe-Geschwindigkeit">
+              <option value="1" selected>1×</option>
+              <option value="0.75">0,75×</option>
+              <option value="0.5">0,5× (langsam)</option>
+              <option value="0.25">0,25× (sehr langsam)</option>
+            </select>
+          </label>
+          <input id="span-progress" class="span-progress" type="range" min="0" max="1000" value="0" step="1" aria-label="Position im Ausschnitt">
+          <span id="span-time" class="span-time">00:00.00 / 00:00.00</span>
+        </div>
+
+        <div id="line-words" class="word-chips"></div>
+
+        <div class="line-editor-controls">
+          <button id="btn-tap" class="btn btn-primary btn-tap" type="button">Wort setzen – beim Singen tippen</button>
+          <button id="btn-redistribute" class="btn btn-ghost" type="button">Reset (diese Zeile)</button>
+        </div>
+        <p id="line-editor-hint" class="hint"></p>
+
+        <div id="next-actions" class="next-actions hidden">
+          <button id="btn-next-stanza" class="btn btn-primary" type="button">Nächste Strophe →</button>
+          <button id="btn-to-lyrics" class="btn btn-primary" type="button" hidden>Fertig – zu den Lyrics →</button>
+        </div>
+      </div>
+
+      <section class="card card-wide danger-card" id="danger-card" aria-labelledby="danger-title">
+        <details id="danger-zone" class="danger-zone">
+          <summary id="danger-title">Erweitert: alles zurücksetzen</summary>
+          <p class="hint">Setzt alle Wort-Zeiten auf die Schätzung zurück. Der Song bleibt geladen; die offene Zeile wird geschlossen.</p>
+          <button id="btn-reset-all" class="btn btn-danger" type="button">Alle Zeilen zurücksetzen</button>
+        </details>
+      </section>
+    </section>
+
+    <!-- Schritt 3: Prüfen -->
+    <section class="view hidden" id="view-table" aria-label="Schritt 3: Zeitstempel prüfen">
+      <section class="card card-wide hidden" id="warnings-card" aria-labelledby="warnings-title">
+        <h2 id="warnings-title">Bitte nachprüfen</h2>
+        <ul id="warnings-list"></ul>
+      </section>
+
+      <section class="card card-wide" id="table-card" aria-labelledby="table-title">
+        <h2 id="table-title">Zeitstempel prüfen</h2>
+        <p class="hint">Start und Ende jedes Worts sind editierbar. Der Beginn des ersten Worts kommt fest aus dem Zeilen-Timestamp.</p>
+
+        <div class="table-wrap">
+          <table id="timing-table" class="hidden">
+            <thead>
+              <tr>
+                <th scope="col">Zeile</th>
+                <th scope="col">Wort</th>
+                <th scope="col">Start</th>
+                <th scope="col">Ende</th>
+                <th scope="col">Quelle</th>
+              </tr>
+            </thead>
+            <tbody id="timing-body"></tbody>
+          </table>
+        </div>
+        <p class="empty-state" id="table-empty">Noch keine Zeitstempel. Lade einen Song oder füge eine LRC ein und interpoliere.</p>
+      </section>
+    </section>
+
+    <!-- Schritt 4: Lyrics -->
+    <section class="view hidden" id="view-export" aria-label="Schritt 4: Lyrics">
+      <div class="card card-wide" id="output-card" aria-labelledby="output-title">
+        <h2 id="output-title">Deine Lyrics</h2>
+        <p class="hint">Fertige ELRC mit einem Zeitstempel pro Wort. Prüfe sie und kopiere sie oder lade sie als Datei herunter.</p>
+
+        <div class="chips" id="stats" aria-live="polite"></div>
+
+        <pre id="elrc-output" class="code-output is-empty" tabindex="0" aria-label="Ergebnis im Enhanced-LRC-Format">– noch keine Ausgabe –</pre>
+
+        <div class="actions export-actions">
+          <button id="btn-copy" class="btn btn-primary" type="button" disabled>Lyrics kopieren</button>
+          <a id="btn-download" class="btn btn-ghost is-disabled" download="song.elrc.lrc" aria-disabled="true" role="button">Lyrics herunterladen</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <small>Alle Wort-Zeitstempel werden aus den Zeilen-Timestamps geschätzt. Höre zur Kontrolle mit und korrigiere die Werte in der Tabelle.</small>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</div>
+
+<script>
+/* ELRC Core – pure logic for the Enhanced-LRC editor.
+ * No dependencies. Works in browser (window.ELRCCore) and Node (module.exports).
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.ELRCCore = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var VOWELS = { a: 1, e: 1, i: 1, o: 1, u: 1, 'ä': 1, 'ö': 1, 'ü': 1, y: 1 };
+
+  var FUNCTION_WORDS = ('der die das ein eine einen einem einer und oder aber ich du er sie es wir ihr uns mich dich sich ' +
+    'ist bin bist sind war hat habe haben mit von zu zum zur auf aus bei am im in an den dem des nicht kein keine so wie da ja nein ' +
+    'to the a an and or but i you he she it we they me my your of in on at for do be is are was were').split(' ');
+
+  var FUNCTION_SET = {};
+  FUNCTION_WORDS.forEach(function (w) { FUNCTION_SET[w] = 1; });
+
+  var ELONGATED = ('yeah oh ooh ah hey love baby du ich wir you me free stay away tonight now more no so doch schön oder').split(' ');
+
+  var DIGRAPHS = { ch: 1, ck: 1, st: 1, sp: 1, tz: 1, pf: 1, ng: 1, th: 1, sh: 1, ph: 1, ss: 0 };
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  /* ---------- Time helpers ---------- */
+
+  function formatTime(ms) {
+    var v = Number(ms);
+    if (!isFinite(v) || v < 0) v = 0;
+    var cs = Math.round(v / 10);
+    var totalSec = Math.floor(cs / 100);
+    var frac = cs % 100;
+    var min = Math.floor(totalSec / 60);
+    var sec = totalSec % 60;
+    return pad2(min) + ':' + pad2(sec) + '.' + pad2(frac);
+  }
+
+  function parseTime(str) {
+    if (typeof str !== 'string') return null;
+    var s = str.trim();
+    if (!s) return null;
+    var m;
+    // hh:mm:ss(.xxx) or mm:ss(.xxx)
+    m = /^(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?$/.exec(s);
+    if (m) {
+      var h = m[1] ? parseInt(m[1], 10) : 0;
+      var min = parseInt(m[2], 10);
+      var sec = parseInt(m[3], 10);
+      if (sec > 59) return null;
+      var frac = m[4] ? parseInt((m[4] + '000').slice(0, 3), 10) : 0;
+      return ((h * 60 + min) * 60 + sec) * 1000 + frac;
+    }
+    return null;
+  }
+
+  function round10(ms) { return Math.round(ms / 10) * 10; }
+
+  /* ---------- Parsing ---------- */
+
+  function collapse(s) {
+    return String(s).replace(/[ \t\u00a0]+/g, ' ').trim();
+  }
+
+  function parse(inputText) {
+    var text = typeof inputText === 'string' ? inputText : '';
+    var rawLines = text.split(/\r\n|\r|\n/);
+    var meta = [];
+    var entries = [];
+    var warnings = [];
+    var idc = 0;
+    var tsRe = /^((?:\s*\[\d+:\d{1,2}(?:[.,]\d{1,3})?\])+)(.*)$/;
+    var metaRe = /^\[([A-Za-z#][A-Za-z0-9#_-]*):(.*)\]\s*$/;
+
+    for (var li = 0; li < rawLines.length; li++) {
+      var line = rawLines[li].trim();
+      if (!line) continue;
+
+      var mm = metaRe.exec(line);
+      if (mm) {
+        meta.push({ raw: line, key: mm[1], value: mm[2] });
+        continue;
+      }
+
+      var tm = tsRe.exec(line);
+      if (tm) {
+        var stamps = [];
+        var one = /\[([^\]]+)\]/g;
+        var x;
+        while ((x = one.exec(tm[1])) !== null) {
+          var t = parseTime(x[1]);
+          if (t === null) { stamps = null; break; }
+          stamps.push(t);
+        }
+        if (stamps && stamps.length) {
+          var body = collapse(tm[2]);
+          for (var k = 0; k < stamps.length; k++) {
+            idc++;
+            entries.push({ id: 'e' + idc, type: 'lyric', raw: line, timeMs: stamps[k], text: body });
+            if (!body) warnings.push('Zeile ' + (li + 1) + ': Zeitstempel ohne Text (' + formatTime(stamps[k]) + ').');
+          }
+          continue;
+        }
+      }
+
+      idc++;
+      entries.push({ id: 'e' + idc, type: 'untimed', raw: line, timeMs: null, text: collapse(line) });
+      warnings.push('Zeile ' + (li + 1) + ': Zeile ohne Zeitstempel – sie wird im ELRC nicht ausgegeben.');
+    }
+
+    if (!meta.length && !entries.length) {
+      warnings.push('Keine verwertbaren Zeilen gefunden. Bitte eine LRC-Datei einfügen.');
+    }
+
+    return { meta: meta, entries: entries, warnings: warnings };
+  }
+
+  function cloneDoc(doc) {
+    return {
+      meta: (doc.meta || []).map(function (m) { return { raw: m.raw, key: m.key, value: m.value }; }),
+      entries: (doc.entries || []).map(function (e) {
+        return { id: e.id, type: e.type, raw: e.raw, timeMs: e.timeMs, text: e.text };
+      }),
+      warnings: (doc.warnings || []).slice()
+    };
+  }
+
+  function applyPlainLyrics(doc, plainText) {
+    var out = cloneDoc(doc);
+    var plain = [];
+    var pl = (typeof plainText === 'string' ? plainText : '').split(/\r\n|\r|\n/);
+    for (var i = 0; i < pl.length; i++) {
+      var s = collapse(pl[i]);
+      if (s) plain.push(s);
+    }
+    if (!plain.length) return out;
+
+    var untimed = out.entries.filter(function (e) { return e.type === 'untimed'; });
+    if (untimed.length) {
+      out.warnings.push(untimed.length + ' Zeile(n) ohne Zeitstempel im Songtext-Abgleich ignoriert.');
+    }
+    var timed = out.entries.filter(function (e) { return e.type === 'lyric'; });
+    var n = Math.min(timed.length, plain.length);
+    for (var j = 0; j < n; j++) timed[j].text = plain[j];
+    if (timed.length !== plain.length) {
+      out.warnings.push('Songtext hat ' + plain.length + ' Zeilen, LRC hat ' + timed.length +
+        ' zeitgestempelte Zeilen – zugeordnet bis zur kürzeren Liste.');
+    }
+    return out;
+  }
+
+  /* ---------- Word / syllable splitting ---------- */
+
+  function isLetter(ch) { return /\p{L}/u.test(ch); }
+
+  function syllabifyWord(core) {
+    var chars = Array.from(core);
+    var lower = chars.map(function (c) { return c.toLowerCase(); });
+    var groups = [];
+    var i = 0;
+    while (i < lower.length) {
+      if (VOWELS[lower[i]]) {
+        var st = i;
+        while (i < lower.length && VOWELS[lower[i]]) i++;
+        groups.push([st, i]);
+      } else i++;
+    }
+    if (groups.length <= 1) return [core];
+
+    var lowerStr = lower.join('');
+    var bounds = [];
+    for (var g = 0; g < groups.length - 1; g++) {
+      var cStart = groups[g][1];
+      var cEnd = groups[g + 1][0];
+      var k = cEnd - cStart;
+      var b;
+      if (k === 0) b = cStart;
+      else if (k === 1) b = cStart;
+      else {
+        var cl = lowerStr.slice(cStart, cEnd);
+        if (k >= 3 && cl.slice(-3) === 'sch') b = cStart + k - 3;
+        else if (DIGRAPHS[cl.slice(-2)]) b = cStart + k - 2;
+        else b = cStart + k - 1;
+      }
+      if (b > 0 && b < chars.length && (!bounds.length || b > bounds[bounds.length - 1])) bounds.push(b);
+    }
+    while (bounds.length > 3) bounds.pop();
+    if (!bounds.length) return [core];
+
+    var out = [];
+    var prev = 0;
+    for (var bi = 0; bi < bounds.length; bi++) {
+      out.push(chars.slice(prev, bounds[bi]).join(''));
+      prev = bounds[bi];
+    }
+    out.push(chars.slice(prev).join(''));
+    return out.filter(function (p) { return p.length > 0; });
+  }
+
+  function splitSyllables(word) {
+    var chars = Array.from(word);
+    var a = 0;
+    while (a < chars.length && !isLetter(chars[a])) a++;
+    var b = chars.length;
+    while (b > a && !isLetter(chars[b - 1])) b--;
+    if (b - a < 2) return [word];
+    var prefix = chars.slice(0, a).join('');
+    var core = chars.slice(a, b).join('');
+    var suffix = chars.slice(b).join('');
+    var parts = syllabifyWord(core);
+    parts[0] = prefix + parts[0];
+    parts[parts.length - 1] = parts[parts.length - 1] + suffix;
+    return parts;
+  }
+
+  function splitWords(text, mode) {
+    var s = collapse(text || '');
+    if (!s) return [];
+    var words = s.split(' ');
+    if (mode !== 'syllable') {
+      return words.map(function (w) { return { text: w, isSyllable: false }; });
+    }
+    var tokens = [];
+    words.forEach(function (w) {
+      var parts = splitSyllables(w);
+      if (parts.length <= 1) tokens.push({ text: w, isSyllable: false });
+      else parts.forEach(function (p) { tokens.push({ text: p, isSyllable: true }); });
+    });
+    return tokens;
+  }
+
+  /* ---------- Interpolation ---------- */
+
+  function tokenWeight(text, mode) {
+    var len = Array.from(text).length;
+    var w = Math.max(1.5, len);
+    if (mode !== 'syllable') {
+      var core = text.toLowerCase().replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+      if (FUNCTION_SET[core]) w *= 0.75;
+    }
+    return w;
+  }
+
+  function countVowelGroups(text) {
+    var lower = text.toLowerCase();
+    var n = 0;
+    var inV = false;
+    for (var i = 0; i < lower.length; i++) {
+      var c = lower[i];
+      var v = !!VOWELS[c];
+      if (v && !inV) n++;
+      inV = v;
+    }
+    return Math.max(1, n);
+  }
+
+  function stripEdges(s) {
+    return s.toLowerCase().replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+  }
+
+  function endsWithVowelOrRepeat(word) {
+    var w = stripEdges(word);
+    var chars = Array.from(w);
+    if (!chars.length) return false;
+    var last = chars[chars.length - 1];
+    var prev = chars.length > 1 ? chars[chars.length - 2] : '';
+    if (last === prev && VOWELS[last]) return true;
+    return !!VOWELS[last];
+  }
+
+  function hasRepeatedVowel(word) {
+    var chars = Array.from(stripEdges(word));
+    for (var i = 1; i < chars.length; i++) {
+      if (chars[i] === chars[i - 1] && VOWELS[chars[i]]) return true;
+    }
+    return false;
+  }
+
+  function isElongated(word) {
+    return ELONGATED.indexOf(stripEdges(word)) !== -1;
+  }
+
+  function interpolateLine(entry, lineStart, lineEnd, mode) {
+    var tokens = splitWords(entry.text, mode);
+    var words = [];
+    if (!tokens.length) return { words: words, tokens: tokens };
+    var weights = tokens.map(function (t) { return tokenWeight(t.text, mode); });
+    var total = weights.reduce(function (a, b) { return a + b; }, 0);
+    var span = lineEnd - lineStart;
+    var starts = [];
+    var cum = 0;
+    for (var i = 0; i < tokens.length; i++) {
+      if (i === 0) starts.push(lineStart);
+      else {
+        var raw = lineStart + (span * cum) / total;
+        starts.push(round10(raw));
+      }
+      cum += weights[i];
+    }
+    // enforce monotonic + inside window
+    starts[0] = lineStart;
+    for (var j = 1; j < starts.length; j++) {
+      if (starts[j] < starts[j - 1]) starts[j] = starts[j - 1];
+      if (starts[j] > lineEnd) starts[j] = lineEnd;
+    }
+    for (var k = 0; k < tokens.length; k++) {
+      var s = starts[k];
+      var e = k < tokens.length - 1 ? starts[k + 1] : lineEnd;
+      if (e < s) e = s;
+      words.push({
+        text: tokens[k].text,
+        startMs: s,
+        endMs: e,
+        source: k === 0 ? 'original' : 'interpolated'
+      });
+    }
+    return { words: words, tokens: tokens };
+  }
+
+  function recomputeStats(result) {
+    var words = 0, orig = 0, interp = 0;
+    (result.lines || []).forEach(function (l) {
+      (l.words || []).forEach(function (w) {
+        words++;
+        if (w.source === 'original') orig++; else interp++;
+      });
+    });
+    result.stats = { lines: (result.lines || []).length, words: words, original: orig, interpolated: interp };
+    return result;
+  }
+
+  function interpolate(doc, opts) {
+    opts = opts || {};
+    var mode = opts.mode === 'syllable' ? 'syllable' : 'word';
+    var timed = ((doc && doc.entries) || []).filter(function (e) { return e.type === 'lyric' && typeof e.timeMs === 'number'; });
+    var result = { ok: true, errors: [], lines: [], warnings: [], stats: { lines: 0, words: 0, original: 0, interpolated: 0 } };
+    if (!timed.length) {
+      result.ok = false;
+      result.errors.push('Keine Zeilen mit Zeitstempel gefunden.');
+      return result;
+    }
+
+    var warnSeen = {};
+    function addWarn(lineId, lineText, reason) {
+      if (result.warnings.length >= 40) return;
+      var key = lineId + '|' + reason;
+      if (warnSeen[key]) return;
+      warnSeen[key] = 1;
+      result.warnings.push({ lineId: lineId, lineText: lineText, reason: reason });
+    }
+
+    var outIndex = 0;
+    for (var i = 0; i < timed.length; i++) {
+      var e = timed[i];
+      var start = e.timeMs;
+      var isLast = i === timed.length - 1;
+      var end;
+      var windowBad = false;
+      if (isLast) {
+        var est = start + Math.min(12000, Math.max(2500, e.text.length * 75));
+        end = round10(est);
+      } else {
+        var nextStart = timed[i + 1].timeMs;
+        if (nextStart <= start) {
+          end = start + 2000;
+          windowBad = true;
+        } else end = nextStart;
+      }
+
+      var res = interpolateLine(e, start, end, mode);
+      var words = res.words;
+      var text = res.tokens.map(function (t) { return t.text; }).join(' ');
+
+      if (!words.length) {
+        addWarn(e.id, e.text, 'Leere Zeile ohne Text wird übersprungen.');
+        continue;
+      }
+      outIndex++;
+      result.lines.push({ id: e.id, index: outIndex, timeMs: start, text: text, words: words });
+
+      // ---- warnings heuristics ----
+      if (windowBad) addWarn(e.id, text, 'Zeitfenster ungültig (nächste Zeile startet nicht später) – 2 s angenommen.');
+      if (isLast) addWarn(e.id, text, 'Letzte Zeile: Ende geschätzt (kein Folgestart vorhanden).');
+
+      var span = end - start;
+      if (span / Math.max(1, text.length) > 250) {
+        addWarn(e.id, text, 'Mögliche Pause oder Dehnung in der Zeile (Zeitfenster sehr lang für den Text).');
+      }
+
+      var fastShort = false;
+      for (var wi = 0; wi < words.length; wi++) {
+        var wd = words[wi];
+        var dur = wd.endMs - wd.startMs;
+        if (dur < 120) fastShort = true;
+      }
+      var syl = countVowelGroups(text);
+      var rate = span > 0 ? syl / (span / 1000) : 0;
+      if (fastShort || rate > 7) {
+        addWarn(e.id, text, 'Schneller Lauf / Rap: Wort-Timing hier besonders unsicher' +
+          (rate > 7 ? ' (ca. ' + rate.toFixed(1).replace('.', ',') + ' Silben/Sek.)' : '') + '.');
+      }
+
+      var seenElong = {};
+      for (var ei = 0; ei < words.length; ei++) {
+        var ww = words[ei];
+        var lastW = ei === words.length - 1;
+        var hold = isElongated(ww.text) || hasRepeatedVowel(ww.text) || (lastW && endsWithVowelOrRepeat(ww.text));
+        if (hold && !seenElong[stripEdges(ww.text)]) {
+          seenElong[stripEdges(ww.text)] = 1;
+          addWarn(e.id, text, 'Mögliche Dehnung bei „' + ww.text + '“ – Ende ggf. verlängern.');
+        }
+      }
+
+      if (mode === 'word') {
+        var hasLong = words.some(function (w) { return Array.from(w.text).length > 9; });
+        if (hasLong) addWarn(e.id, text, 'Lange Wörter (> 9 Zeichen): Wort-Timing nur geschätzt.');
+      }
+    }
+
+    recomputeStats(result);
+    return result;
+  }
+
+  /* ---------- Output ---------- */
+
+  function renderLine(lineOut) {
+    var words = lineOut.words || [];
+    if (!words.length) return '[' + formatTime(lineOut.timeMs) + ']';
+    var s = '[' + formatTime(lineOut.timeMs) + ']';
+    for (var i = 0; i < words.length; i++) {
+      if (i > 0) s += ' ';
+      s += '<' + formatTime(words[i].startMs) + '>' + words[i].text;
+    }
+    s += '<' + formatTime(words[words.length - 1].endMs) + '>';
+    return s;
+  }
+
+  function toElrc(result, metaOrDoc) {
+    var metaLines = [];
+    if (Array.isArray(metaOrDoc)) {
+      metaOrDoc.forEach(function (m) {
+        if (typeof m === 'string') metaLines.push(m);
+        else if (m && typeof m.raw === 'string') metaLines.push(m.raw);
+      });
+    } else if (metaOrDoc && Array.isArray(metaOrDoc.meta)) {
+      metaOrDoc.meta.forEach(function (m) { if (m && typeof m.raw === 'string') metaLines.push(m.raw); });
+    } else if (metaOrDoc && Array.isArray(metaOrDoc.entries)) {
+      metaOrDoc.entries.forEach(function (m) { if (m && m.type === 'meta' && typeof m.raw === 'string') metaLines.push(m.raw); });
+    }
+    var out = [];
+    metaLines.forEach(function (m) {
+      var t = m.trim();
+      if (t) out.push(t);
+    });
+    ((result && result.lines) || []).forEach(function (l) {
+      if (!l.words || !l.words.length) return;
+      out.push(renderLine(l));
+    });
+    return out.join('\n');
+  }
+
+  /* ---------- Manual edit ---------- */
+
+  function setWordTime(result, lineIndex1, wordIndex0, field, valueStr) {
+    if (!result || !result.lines) return { ok: false, error: 'Kein Ergebnis vorhanden.' };
+    var line = result.lines[lineIndex1 - 1];
+    if (!line) return { ok: false, error: 'Zeile nicht gefunden.' };
+    var words = line.words;
+    var idx = wordIndex0;
+    if (!words[idx]) return { ok: false, error: 'Wort nicht gefunden.' };
+    var ms = parseTime(valueStr);
+    if (ms === null) return { ok: false, error: 'Ungültiges Zeitformat (mm:ss.xx)' };
+    ms = round10(ms);
+    if (ms < 0) return { ok: false, error: 'Zeit darf nicht negativ sein.' };
+    var w = words[idx];
+    var lineEnd = words[words.length - 1].endMs;
+
+    if (field === 'start') {
+      if (idx === 0) return { ok: false, error: 'Der Start des ersten Wortes ist der Zeilen-Timestamp und nicht editierbar.' };
+      var prev = words[idx - 1];
+      if (ms <= prev.startMs) return { ok: false, error: 'Start muss nach dem Start des vorherigen Wortes liegen.' };
+      if (ms >= lineEnd) return { ok: false, error: 'Start muss vor dem Ende der Zeile liegen.' };
+      w.startMs = ms;
+      prev.endMs = ms;
+      if (w.endMs < ms) {
+        w.endMs = ms;
+        if (idx < words.length - 1) {
+          var nx = words[idx + 1];
+          nx.startMs = ms;
+          if (nx.endMs < ms) nx.endMs = ms;
+          // cascade forward so that nothing has end < start
+          for (var j = idx + 1; j < words.length; j++) {
+            if (words[j].startMs < words[j - 1].startMs) words[j].startMs = words[j - 1].startMs;
+            if (words[j].startMs > lineEnd) words[j].startMs = lineEnd;
+            if (words[j].endMs < words[j].startMs) words[j].endMs = words[j].startMs;
+          }
+        }
+      }
+      w.source = 'original';
+    } else if (field === 'end') {
+      if (ms <= w.startMs) return { ok: false, error: 'Ende muss nach dem Start liegen.' };
+      if (idx === words.length - 1) {
+        var nextLine = result.lines[lineIndex1];
+        if (nextLine && ms > nextLine.timeMs) {
+          return { ok: false, error: 'Ende muss vor dem Start der nächsten Zeile liegen (max. ' + formatTime(nextLine.timeMs) + ').' };
+        }
+        w.endMs = ms;
+      } else {
+        var nw = words[idx + 1];
+        if (ms > nw.endMs) return { ok: false, error: 'Ende muss vor dem Ende des nächsten Wortes liegen.' };
+        w.endMs = ms;
+        nw.startMs = ms;
+      }
+      w.source = 'original';
+    } else {
+      return { ok: false, error: 'Unbekanntes Feld.' };
+    }
+
+    recomputeStats(result);
+    return { ok: true };
+  }
+
+  /* ---------- Stanzas ---------- */
+
+  function medianValue(values) {
+    if (!values.length) return 0;
+    var sorted = values.slice().sort(function (a, b) { return a - b; });
+    var mid = Math.floor(sorted.length / 2);
+    if (sorted.length % 2 === 1) return sorted[mid];
+    return (sorted[mid - 1] + sorted[mid]) / 2;
+  }
+
+  // Groups lines into stanzas. A new stanza starts before a line when the gap
+  // between consecutive line starts is at least max(minGapMs, 2 * median gap).
+  function buildStanzas(lines, opts) {
+    var out = { stanzas: [], stanzaOfLine: {} };
+    if (!lines || !lines.length) return out;
+    var options = opts || {};
+    var minGapMs = (typeof options.minGapMs === 'number' && isFinite(options.minGapMs) && options.minGapMs >= 0) ? options.minGapMs : 6000;
+
+    var gaps = [];
+    var i;
+    for (i = 1; i < lines.length; i++) {
+      var g = Number(lines[i].timeMs) - Number(lines[i - 1].timeMs);
+      gaps.push(isFinite(g) ? g : 0);
+    }
+    var threshold = Math.max(minGapMs, 2 * medianValue(gaps));
+
+    var groups = [];
+    var current = [];
+    for (i = 0; i < lines.length; i++) {
+      var lineIndex = (lines[i] && typeof lines[i].index === 'number') ? lines[i].index : (i + 1);
+      if (i > 0 && gaps[i - 1] >= threshold && current.length) {
+        groups.push(current);
+        current = [];
+      }
+      current.push(lineIndex);
+    }
+    if (current.length) groups.push(current);
+
+    for (i = 0; i < groups.length; i++) {
+      var number = i + 1;
+      out.stanzas.push({ number: number, lineIndexes: groups[i] });
+      for (var j = 0; j < groups[i].length; j++) {
+        out.stanzaOfLine[groups[i][j]] = number;
+      }
+    }
+    return out;
+  }
+
+  /* ---------- Sample ---------- */
+
+  function makeSample() {
+    var lrc = [
+      '[ar:Demo Band]',
+      '[ti:Nachtfahrt]',
+      '[al:ELRC Studio Demo]',
+      '[00:08.20]Die Lichter ziehen vorbei im Dunkeln',
+      '[00:12.40]Wir fahren ohne Ziel durch diese Nacht',
+      '[00:16.90]Dein Lachen hält die Sterne fest',
+      '[00:21.30]Und jeder Kilometer wird zum Lied',
+      '[00:26.10]Halt mich fest, wir sind noch nicht am Ende',
+      '[00:31.40]Die Straßen sind ein Meer aus Licht',
+      '[00:36.20]Ich hör dein Herz im Takt der Räder',
+      '[00:40.80]Wir bleiben wach bis in den Morgen',
+      '[00:45.50]Und wenn der Himmel heller wird',
+      '[00:50.30]Dann sind wir schon zuhause angekommen'
+    ].join('\n');
+    var lyrics = [
+      'Die Lichter ziehen vorbei im Dunkeln',
+      'Wir fahren ohne Ziel durch diese Nacht',
+      'Dein Lachen hält die Sterne fest',
+      'Und jeder Kilometer wird zum Lied',
+      'Halt mich fest, wir sind noch nicht am Ende',
+      'Die Straßen sind ein Meer aus Licht',
+      'Ich hör dein Herz im Takt der Räder',
+      'Wir bleiben wach bis in den Morgen',
+      'Und wenn der Himmel heller wird',
+      'Dann sind wir schon zuhause angekommen'
+    ].join('\n');
+    return { lrc: lrc, lyrics: lyrics };
+  }
+
+  return {
+    formatTime: formatTime,
+    parseTime: parseTime,
+    parse: parse,
+    applyPlainLyrics: applyPlainLyrics,
+    splitWords: splitWords,
+    interpolate: interpolate,
+    renderLine: renderLine,
+    toElrc: toElrc,
+    setWordTime: setWordTime,
+    buildStanzas: buildStanzas,
+    makeSample: makeSample
+  };
+});
+
+</script>
+<script>
+/* ELRC Studio – audio metadata reader (ID3v2 / ID3v1 / MP4 ilst / FLAC / OGG Vorbis / WAV ID3 chunk).
+ * Pure browser/Node code, no dependencies, no DOM. Exposes global ELRCAudio. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) { module.exports = factory(); }
+  else { root.ELRCAudio = factory(); }
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  /* ---------- byte helpers ---------- */
+
+  function toBytes(input) {
+    if (!input) { return null; }
+    if (input instanceof Uint8Array) { return input; }
+    if (typeof ArrayBuffer !== 'undefined' && input instanceof ArrayBuffer) { return new Uint8Array(input); }
+    if (input.buffer && typeof input.byteLength === 'number') {
+      return new Uint8Array(input.buffer, input.byteOffset || 0, input.byteLength);
+    }
+    return null;
+  }
+
+  function u16be(b, o) { return (b[o] << 8) | b[o + 1]; }
+  function u32be(b, o) { return ((b[o] << 24) >>> 0) + (b[o + 1] << 16) + (b[o + 2] << 8) + b[o + 3]; }
+  function u32le(b, o) { return (b[o] + (b[o + 1] << 8) + (b[o + 2] << 16) + ((b[o + 3] << 24) >>> 0)) >>> 0; }
+
+  function synchsafe(b, o) {
+    return ((b[o] & 0x7f) << 21) | ((b[o + 1] & 0x7f) << 14) | ((b[o + 2] & 0x7f) << 7) | (b[o + 3] & 0x7f);
+  }
+
+  function ascii(b, o, len) {
+    var s = '';
+    for (var i = 0; i < len && o + i < b.length; i++) { s += String.fromCharCode(b[o + i]); }
+    return s;
+  }
+
+  function startsWith(b, o, str) {
+    if (o < 0 || o + str.length > b.length) { return false; }
+    for (var i = 0; i < str.length; i++) {
+      if (b[o + i] !== str.charCodeAt(i)) { return false; }
+    }
+    return true;
+  }
+
+  function indexOfBytes(b, str, from, to) {
+    var end = Math.min(b.length, to === undefined ? b.length : to) - str.length;
+    for (var i = Math.max(0, from || 0); i <= end; i++) {
+      var hit = true;
+      for (var j = 0; j < str.length; j++) {
+        if (b[i + j] !== str.charCodeAt(j)) { hit = false; break; }
+      }
+      if (hit) { return i; }
+    }
+    return -1;
+  }
+
+  function stripBom(s) {
+    return s && s.charCodeAt(0) === 0xfeff ? s.slice(1) : s;
+  }
+
+  function latin1(b) {
+    var s = '';
+    for (var i = 0; i < b.length; i++) { s += String.fromCharCode(b[i]); }
+    return s;
+  }
+
+  function utf8(b) {
+    try {
+      if (typeof TextDecoder !== 'undefined') { return stripBom(new TextDecoder('utf-8').decode(b)); }
+    } catch (e) { /* fall through */ }
+    return latin1(b);
+  }
+
+  function utf16(b, little) {
+    var s = '';
+    for (var i = 0; i + 1 < b.length; i += 2) {
+      var c = little ? (b[i] | (b[i + 1] << 8)) : ((b[i] << 8) | b[i + 1]);
+      s += String.fromCharCode(c);
+    }
+    return s;
+  }
+
+  /* Decode a text encoded with an ID3 encoding byte (0 latin1, 1 utf16+BOM, 2 utf16be, 3 utf8). */
+  function decodeText(bytes, enc) {
+    if (!bytes || !bytes.length) { return ''; }
+    if (enc === 0) { return stripBom(latin1(bytes)).replace(/\u0000+$/, ''); }
+    if (enc === 3) { return utf8(bytes).replace(/\u0000+$/, ''); }
+    if (enc === 2) { return utf16(bytes, false).replace(/\u0000+$/, ''); }
+    if (enc === 1) {
+      if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) { return utf16(bytes.subarray(2), false).replace(/\u0000+$/, ''); }
+      if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) { return utf16(bytes.subarray(2), true).replace(/\u0000+$/, ''); }
+      return utf16(bytes, true).replace(/\u0000+$/, '');
+    }
+    return utf8(bytes).replace(/\u0000+$/, '');
+  }
+
+  /* Read a NUL-terminated string starting at start (width 1 or 2 bytes at the given offset). Returns {text,next}. */
+  function readTerminated(bytes, start, enc) {
+    var wide = (enc === 1 || enc === 2);
+    var i = start;
+    if (wide) {
+      while (i + 1 < bytes.length) {
+        if (bytes[i] === 0 && bytes[i + 1] === 0) {
+          return { text: decodeText(bytes.subarray(start, i), enc), next: i + 2 };
+        }
+        i += 2;
+      }
+      return { text: decodeText(bytes.subarray(start, bytes.length), enc), next: bytes.length };
+    }
+    while (i < bytes.length) {
+      if (bytes[i] === 0) {
+        return { text: decodeText(bytes.subarray(start, i), enc), next: i + 1 };
+      }
+      i += 1;
+    }
+    return { text: decodeText(bytes.subarray(start, bytes.length), enc), next: bytes.length };
+  }
+
+  function deUnsync(bytes) {
+    var out = [];
+    for (var i = 0; i < bytes.length; i++) {
+      out.push(bytes[i]);
+      if (bytes[i] === 0xff && i + 1 < bytes.length && bytes[i + 1] === 0x00) { i += 1; }
+    }
+    return new Uint8Array(out);
+  }
+
+  /* ---------- ID3v2 ---------- */
+
+  function parseId3v2FramePayload(id, data, out) {
+    if (!data || data.length < 1) { return; }
+    var enc = data[0];
+    if (id === 'TIT2' || id === 'TT2') { out.title = decodeText(data.subarray(1), enc).trim(); return; }
+    if (id === 'TPE1' || id === 'TP1') { out.artist = decodeText(data.subarray(1), enc).trim(); return; }
+    if (id === 'TALB' || id === 'TAL') { out.album = decodeText(data.subarray(1), enc).trim(); return; }
+    if (id === 'USLT' || id === 'ULT') {
+      if (data.length < 4) { return; }
+      var r = readTerminated(data, 4, enc);
+      var text = decodeText(data.subarray(Math.min(r.next, data.length)), enc);
+      if (text && text.trim()) { out.lyricsCandidates.push(text); }
+      return;
+    }
+    if (id === 'TXXX' || id === 'TXX') {
+      var t = readTerminated(data, 1, enc);
+      var value = decodeText(data.subarray(Math.min(t.next, data.length)), enc);
+      var key = String(t.text || '').trim().toLowerCase();
+      if (value && value.trim() && (key === 'lyrics' || key === 'unsyncedlyrics' || key === 'syncedlyrics' || key === 'lyric' || key === 'uslt' || key.indexOf('lyric') >= 0)) {
+        out.lyricsCandidates.push(value);
+      }
+      return;
+    }
+    if (id === 'SYLT' || id === 'SLT') {
+      out.hasSylt = true;
+    }
+  }
+
+  var VALID_FRAME_ID = /^[A-Z0-9]{3,4}$/;
+
+  function parseId3v2(b) {
+    var res = { title: '', artist: '', album: '', lyricsCandidates: [], hasSylt: false, warnings: [] };
+    if (!startsWith(b, 0, 'ID3') || b.length < 10) { return null; }
+    var major = b[3];
+    if (major < 2 || major > 4) { return null; }
+    var flags = b[5];
+    var size = synchsafe(b, 6);
+    var tagEnd = Math.min(b.length, 10 + size);
+    var bodyStart = 10;
+    var tagUnsync = !!(flags & 0x80);
+
+    // Extended header
+    if (flags & 0x40) {
+      if (major === 4) {
+        if (bodyStart + 4 > tagEnd) { return res; }
+        var extSize = synchsafe(b, bodyStart);
+        bodyStart += Math.max(extSize, 4);
+      } else if (major === 3) {
+        if (bodyStart + 4 > tagEnd) { return res; }
+        bodyStart += 4 + u32be(b, bodyStart);
+      } else {
+        // v2.2 has no extended header flag; ignore
+      }
+    }
+    if (bodyStart >= tagEnd) { return res; }
+
+    var pos = bodyStart;
+    var guard = 0;
+    while (pos < tagEnd && guard++ < 10000) {
+      var idLen = (major === 2) ? 3 : 4;
+      if (pos + idLen > tagEnd) { break; }
+      var id = ascii(b, pos, idLen);
+      if (id.charCodeAt(0) === 0) { break; } // padding
+      if (!VALID_FRAME_ID.test(id)) {
+        // v2.2 frame ids can contain only uppercase letters/digits too; stop on garbage
+        break;
+      }
+      var frameSize;
+      var headerLen;
+      var frameFlags = 0;
+      if (major === 2) {
+        frameSize = (b[pos + 3] << 16) | (b[pos + 4] << 8) | b[pos + 5];
+        headerLen = 6;
+      } else {
+        frameSize = (major === 4) ? synchsafe(b, pos + 4) : u32be(b, pos + 4);
+        frameFlags = u16be(b, pos + 8);
+        headerLen = 10;
+      }
+      if (frameSize <= 0 || pos + headerLen + frameSize > tagEnd + 1) {
+        if (frameSize <= 0) { pos += headerLen; continue; }
+        break;
+      }
+      var dataStart = pos + headerLen;
+      var dataEnd = Math.min(tagEnd, dataStart + frameSize);
+      var data = b.subarray(dataStart, dataEnd);
+      if (major === 4) {
+        var fmt = frameFlags & 0xff;
+        if (fmt & 0x02) { data = deUnsync(data); } // per-frame unsynchronisation
+        if (fmt & 0x01) { data = data.subarray(4); } // data length indicator
+      } else if (tagUnsync) {
+        data = deUnsync(data);
+      }
+      parseId3v2FramePayload(id, data, res);
+      pos = dataStart + frameSize;
+    }
+    return res;
+  }
+
+  function parseId3v1(b) {
+    var out = { title: '', artist: '', album: '' };
+    if (b.length < 128) { return out; }
+    var o = b.length - 128;
+    if (!startsWith(b, o, 'TAG')) { return out; }
+    function field(start, len) {
+      var s = latin1(b.subarray(start, start + len));
+      var z = s.indexOf('\u0000');
+      if (z >= 0) { s = s.slice(0, z); }
+      return s.trim();
+    }
+    out.title = field(o + 3, 30);
+    out.artist = field(o + 33, 30);
+    out.album = field(o + 63, 30);
+    return out;
+  }
+
+  /* ---------- Vorbis comment (FLAC, OGG Vorbis, Opus, OggFLAC) ---------- */
+
+  function parseVorbisComment(b, offset) {
+    var map = {};
+    var candidates = [];
+    try {
+      if (offset < 0 || offset + 8 > b.length) { return { map: map, candidates: candidates }; }
+      var p = offset;
+      var vendorLen = u32le(b, p); p += 4;
+      if (p + vendorLen > b.length) { return { map: map, candidates: candidates }; }
+      p += vendorLen;
+      if (p + 4 > b.length) { return { map: map, candidates: candidates }; }
+      var count = u32le(b, p); p += 4;
+      if (count > 100000) { return { map: map, candidates: candidates }; }
+      for (var i = 0; i < count && p + 4 <= b.length; i++) {
+        var len = u32le(b, p); p += 4;
+        if (len > b.length - p) { break; }
+        var entry = utf8(b.subarray(p, p + len));
+        p += len;
+        var eq = entry.indexOf('=');
+        if (eq <= 0) { continue; }
+        var key = entry.slice(0, eq).trim().toLowerCase();
+        var val = entry.slice(eq + 1);
+        if (!(key in map)) { map[key] = val; }
+        if (key === 'lyrics' || key === 'unsyncedlyrics' || key === 'syncedlyrics') { candidates.push(val); }
+      }
+    } catch (e) { /* best effort */ }
+    return { map: map, candidates: candidates };
+  }
+
+  function readVorbisFields(vc, res) {
+    var m = vc.map;
+    if (m.title) { res.title = String(m.title).trim(); }
+    if (m.artist) { res.artist = String(m.artist).trim(); }
+    if (m.album) { res.album = String(m.album).trim(); }
+    res.lyricsCandidates = res.lyricsCandidates.concat(vc.candidates || []);
+  }
+
+  function parseFlac(b) {
+    if (!startsWith(b, 0, 'fLaC')) { return null; }
+    var res = { title: '', artist: '', album: '', lyricsCandidates: [], warnings: [] };
+    var p = 4;
+    var guard = 0;
+    while (p + 4 <= b.length && guard++ < 256) {
+      var h = b[p];
+      var last = !!(h & 0x80);
+      var type = h & 0x7f;
+      var len = (b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3];
+      p += 4;
+      if (p + len > b.length) { break; }
+      if (type === 4) {
+        readVorbisFields(parseVorbisComment(b, p), res);
+        break; // one comment block is enough
+      }
+      p += len;
+      if (last) { break; }
+    }
+    // Some FLAC files carry an ID3v2 tag in front; handled by caller order (ID3 first).
+    return res;
+  }
+
+  function parseOgg(b) {
+    if (!startsWith(b, 0, 'OggS')) { return null; }
+    var res = { title: '', artist: '', album: '', lyricsCandidates: [], warnings: [] };
+    var scanEnd = Math.min(b.length, 262144);
+    var opus = indexOfBytes(b, 'OpusTags', 0, scanEnd);
+    if (opus >= 0) {
+      readVorbisFields(parseVorbisComment(b, opus + 8), res);
+      return res;
+    }
+    // Vorbis identification/comment headers start with packet type 0x03 followed by 'vorbis'
+    var sig = '\u0003vorbis';
+    var idx = indexOfBytes(b, sig, 0, scanEnd);
+    if (idx >= 0) {
+      readVorbisFields(parseVorbisComment(b, idx + 7), res);
+      return res;
+    }
+    // Ogg FLAC: look for a mapping header with 'fLaC' inside (rare); ignore otherwise.
+    return res;
+  }
+
+  /* ---------- MP4 / M4A ---------- */
+
+  function findAtom(b, start, end, typeBytes) {
+    var p = start;
+    var guard = 0;
+    while (p + 8 <= end && guard++ < 5000) {
+      var size = u32be(b, p);
+      var header = 8;
+      if (size === 1) {
+        if (p + 16 > end) { break; }
+        // 64-bit size
+        var hi = u32be(b, p + 8);
+        var lo = u32be(b, p + 12);
+        size = hi * 4294967296 + lo;
+        header = 16;
+      } else if (size === 0) {
+        size = end - p;
+      }
+      if (size < header || p + size > end) { break; }
+      if (startsWith(b, p + 4, typeBytes)) {
+        return { start: p + header, end: p + size, headerStart: p };
+      }
+      p += size;
+    }
+    return null;
+  }
+
+  function readMp4Data(b, atomStart, atomEnd) {
+    // iterate children, find 'data'
+    var d = findAtom(b, atomStart, atomEnd, 'data');
+    if (!d) { return ''; }
+    var p = d.start;
+    if (p + 8 > d.end) { return ''; }
+    var typeFlag = u32be(b, p) & 0xffffff;
+    var payload = b.subarray(p + 8, d.end);
+    if (typeFlag === 2) { return utf16(payload, false).replace(/\u0000+$/, ''); }
+    return utf8(payload).replace(/\u0000+$/, '');
+  }
+
+  function mp4KeyName(b, atomStart, atomEnd, childName) {
+    var c = findAtom(b, atomStart, atomEnd, childName);
+    if (!c) { return ''; }
+    var p = c.start;
+    if (p + 4 > c.end) { return ''; }
+    return utf8(b.subarray(p + 4, c.end)).replace(/\u0000+$/, '').trim();
+  }
+
+  function parseMp4(b) {
+    var res = { title: '', artist: '', album: '', lyricsCandidates: [], warnings: [] };
+    var end = b.length;
+    // top-level atoms
+    var p = 0;
+    var moov = null;
+    var guard = 0;
+    while (p + 8 <= end && guard++ < 1000) {
+      var size = u32be(b, p);
+      var header = 8;
+      if (size === 1) {
+        if (p + 16 > end) { break; }
+        size = u32be(b, p + 8) * 4294967296 + u32be(b, p + 12);
+        header = 16;
+      } else if (size === 0) { size = end - p; }
+      if (size < header || p + size > end) { break; }
+      if (startsWith(b, p + 4, 'moov')) { moov = { start: p + header, end: p + size }; break; }
+      p += size;
+    }
+    if (!moov) { return res; }
+    var udta = findAtom(b, moov.start, moov.end, 'udta');
+    if (!udta) { return res; }
+    var meta = findAtom(b, udta.start, udta.end, 'meta');
+    if (!meta) { return res; }
+    var metaStart = meta.start;
+    // 'meta' is a FullBox: 4 bytes version/flags before children
+    if (metaStart + 4 > meta.end) { return res; }
+    var metaEnd = meta.end;
+    var ilst = findAtom(b, metaStart + 4, metaEnd, 'ilst');
+    if (!ilst) { ilst = findAtom(b, metaStart, metaEnd, 'ilst'); }
+    if (!ilst) { return res; }
+
+    var q = ilst.start;
+    var g2 = 0;
+    while (q + 8 <= ilst.end && g2++ < 2000) {
+      var asize = u32be(b, q);
+      if (asize === 1) {
+        if (q + 16 > ilst.end) { break; }
+        asize = u32be(b, q + 8) * 4294967296 + u32be(b, q + 12);
+        var ahdr = 16;
+      } else if (asize === 0) { asize = ilst.end - q; }
+      var ahdr = (u32be(b, q) === 1) ? 16 : 8;
+      if (asize < ahdr || q + asize > ilst.end) { break; }
+      var typeStr = ascii(b, q + 4, 4);
+      var childStart = q + ahdr;
+      var childEnd = q + asize;
+      if (typeStr === '\u00a9nam' || typeStr === '\u00a9ART' || typeStr === '\u00a9alb' || typeStr === '\u00a9lyr') {
+        var val = readMp4Data(b, childStart, childEnd).trim();
+        if (typeStr === '\u00a9nam' && val) { res.title = val; }
+        else if (typeStr === '\u00a9ART' && val) { res.artist = val; }
+        else if (typeStr === '\u00a9alb' && val) { res.album = val; }
+        else if (typeStr === '\u00a9lyr' && val) { res.lyricsCandidates.push(val); }
+      } else if (typeStr === '----') {
+        var name = mp4KeyName(b, childStart, childEnd, 'name').toLowerCase();
+        var mean = mp4KeyName(b, childStart, childEnd, 'mean').toLowerCase();
+        if (name.indexOf('lyric') >= 0 || mean.indexOf('lyric') >= 0) {
+          var fval = readMp4Data(b, childStart, childEnd);
+          if (fval && fval.trim()) { res.lyricsCandidates.push(fval); }
+        }
+      }
+      q += asize;
+    }
+    return res;
+  }
+
+  /* ---------- WAV: RIFF chunks, look for an 'id3 ' / 'ID3 ' chunk ---------- */
+
+  function findWavId3(b) {
+    if (!startsWith(b, 0, 'RIFF') || !startsWith(b, 8, 'WAVE')) { return -1; }
+    var p = 12;
+    var guard = 0;
+    while (p + 8 <= b.length && guard++ < 2000) {
+      var id = ascii(b, p, 4);
+      var size = u32le(b, p + 4);
+      var dataStart = p + 8;
+      if (dataStart + size > b.length) { break; }
+      if ((id === 'id3 ' || id === 'ID3 ') && startsWith(b, dataStart, 'ID3')) { return dataStart; }
+      p = dataStart + size + (size & 1);
+    }
+    return -1;
+  }
+
+  /* ---------- lyrics selection ---------- */
+
+  var LRC_LINE = /^[ \t]*\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\][^\r\n]*$/m;
+
+  function detectLyricsKind(text) {
+    var s = text === undefined || text === null ? '' : String(text);
+    if (!s.trim()) { return null; }
+    if (LRC_LINE.test(s)) { return 'lrc'; }
+    return 'plain';
+  }
+
+  function cleanLyrics(raw) {
+    if (!raw) { return ''; }
+    var s = String(raw).replace(/\r\n?/g, '\n').replace(/\u0000/g, '');
+    s = s.replace(/^\s*\n+/, '').replace(/\s+$/, '');
+    return s;
+  }
+
+  function pickLyrics(candidates) {
+    var best = '';
+    var bestKind = null;
+    for (var i = 0; i < (candidates || []).length; i++) {
+      var text = cleanLyrics(candidates[i]);
+      if (!text) { continue; }
+      var kind = detectLyricsKind(text);
+      if (kind === 'lrc') { return { lyrics: text, lyricsKind: 'lrc' }; }
+      if (!best) { best = text; bestKind = kind; }
+    }
+    return { lyrics: best, lyricsKind: best ? bestKind : null };
+  }
+
+  /* ---------- public API ---------- */
+
+  function readMetadata(input) {
+    var empty = { title: '', artist: '', album: '', lyrics: '', lyricsKind: null, format: 'none', warnings: [] };
+    var b;
+    try { b = toBytes(input); } catch (e) { b = null; }
+    if (!b || !b.length) {
+      empty.warnings.push('Keine Audiodaten erhalten.');
+      return empty;
+    }
+    var detail = null;
+    var format = 'none';
+    var warnings = [];
+    try {
+      if (startsWith(b, 0, 'ID3')) {
+        detail = parseId3v2(b);
+        if (detail) { format = 'id3v2'; }
+      }
+      if (!detail && startsWith(b, 0, 'fLaC')) {
+        detail = parseFlac(b);
+        if (detail) { format = 'vorbis'; }
+      }
+      if (!detail && startsWith(b, 0, 'RIFF')) {
+        var id3At = findWavId3(b);
+        if (id3At >= 0) {
+          var w = parseId3v2(b.subarray(id3At));
+          if (w) { detail = w; format = 'id3v2'; }
+        }
+        if (!detail) {
+          detail = { title: '', artist: '', album: '', lyricsCandidates: [], warnings: [] };
+          format = 'vorbis';
+        }
+      }
+      if (!detail && startsWith(b, 0, 'OggS')) {
+        detail = parseOgg(b);
+        if (detail) { format = 'vorbis'; }
+      }
+      if (!detail && (b.length > 8 && startsWith(b, 4, 'ftyp')) ) {
+        detail = parseMp4(b);
+        if (detail) { format = 'mp4'; }
+      }
+      // Fallbacks when nothing matched yet
+      if (!detail) {
+        var moov = indexOfBytes(b, 'moov', 0, Math.min(b.length, 65536));
+        if (moov >= 4 && (b[moov - 4] || b[moov - 3] || b[moov - 2] || b[moov - 1])) {
+          var m = parseMp4(b);
+          if (m && (m.title || m.artist || m.album || m.lyricsCandidates.length)) {
+            detail = m; format = 'mp4';
+          }
+        }
+      }
+      if (!detail) { detail = { title: '', artist: '', album: '', lyricsCandidates: [], warnings: [] }; }
+
+      // ID3v1 / no-metadata fallback
+      var v1 = parseId3v1(b);
+      if (!detail.title && v1.title) { detail.title = v1.title; if (format === 'none') { format = 'id3v1'; } }
+      if (!detail.artist && v1.artist) { detail.artist = v1.artist; if (format === 'none') { format = 'id3v1'; } }
+      if (!detail.album && v1.album) { detail.album = v1.album; if (format === 'none') { format = 'id3v1'; } }
+    } catch (e) {
+      warnings.push('Metadaten konnten nicht gelesen werden.');
+    }
+
+    var picked = { lyrics: '', lyricsKind: null };
+    try { picked = pickLyrics(detail && detail.lyricsCandidates); } catch (e) { /* ignore */ }
+    if (!picked.lyrics && detail && detail.hasSylt) {
+      warnings.push('SYLT (synchronisierte ID3-Lyrics) wird derzeit nicht gelesen.');
+    }
+
+    return {
+      title: (detail && detail.title) ? String(detail.title).trim() : '',
+      artist: (detail && detail.artist) ? String(detail.artist).trim() : '',
+      album: (detail && detail.album) ? String(detail.album).trim() : '',
+      lyrics: picked.lyrics || '',
+      lyricsKind: picked.lyricsKind || null,
+      format: format,
+      warnings: warnings.concat((detail && detail.warnings) || [])
+    };
+  }
+
+  return {
+    readMetadata: readMetadata,
+    detectLyricsKind: detectLyricsKind,
+    // exposed for tests
+    _internals: {
+      parseId3v2: parseId3v2,
+      parseId3v1: parseId3v1,
+      parseFlac: parseFlac,
+      parseOgg: parseOgg,
+      parseMp4: parseMp4,
+      parseVorbisComment: parseVorbisComment,
+      cleanLyrics: cleanLyrics
+    }
+  };
+});
+
+</script>
+<script>
+/* ELRC Studio – browser UI logic. Depends on globals ELRCCore and ELRCAudio (loaded before this file). */
+(function () {
+  'use strict';
+
+  var C = window.ELRCCore;
+  var A = window.ELRCAudio || null;
+
+  function byId(id) { return document.getElementById(id); }
+
+  var els = {
+    lrcInput: byId('lrc-input'),
+    manualLrc: byId('manual-lrc'),
+    timingMode: byId('timing-mode'),
+    btnInterpolate: byId('btn-interpolate'),
+    btnSample: byId('btn-sample'),
+    btnClear: byId('btn-clear'),
+    songInput: byId('song-input'),
+    songInfo: byId('song-info'),
+    songTitle: byId('song-title'),
+    songMeta: byId('song-meta'),
+    songLyricsBadge: byId('song-lyrics-badge'),
+    stats: byId('stats'),
+    output: byId('elrc-output'),
+    btnCopy: byId('btn-copy'),
+    btnDownload: byId('btn-download'),
+    linesEmpty: byId('lines-empty'),
+    lineList: byId('line-list'),
+    lineEditor: byId('line-editor'),
+    btnCloseEditor: byId('btn-close-editor'),
+    lineEditorRange: byId('line-editor-range'),
+    lineEditorText: byId('line-editor-text'),
+    audio: byId('line-audio'),
+    btnPlaySpan: byId('btn-play-span'),
+    btnLoopToggle: byId('btn-loop-toggle'),
+    playbackRate: byId('playback-rate'),
+    spanProgress: byId('span-progress'),
+    spanTime: byId('span-time'),
+    lineWords: byId('line-words'),
+    btnTap: byId('btn-tap'),
+    btnRedistribute: byId('btn-redistribute'),
+    btnResetAll: byId('btn-reset-all'),
+    lineEditorHint: byId('line-editor-hint'),
+    warningsCard: byId('warnings-card'),
+    warningsList: byId('warnings-list'),
+    timingTable: byId('timing-table'),
+    timingBody: byId('timing-body'),
+    tableEmpty: byId('table-empty'),
+    tableWrap: document.querySelector('#table-card .table-wrap'),
+    toast: byId('toast'),
+    // views / steps
+    views: {
+      song: byId('view-song'),
+      lines: byId('view-lines'),
+      table: byId('view-table'),
+      export: byId('view-export')
+    },
+    stepperButtons: Array.prototype.slice.call(document.querySelectorAll('.stepper-btn')),
+    editorStanza: byId('editor-stanza'),
+    nextActions: byId('next-actions'),
+    btnNextStanza: byId('btn-next-stanza'),
+    btnToLyrics: byId('btn-to-lyrics'),
+    stanzaProgress: byId('stanza-progress'),
+    dangerZone: byId('danger-zone'),
+    dangerCard: byId('danger-card')
+  };
+
+  var EMPTY_OUTPUT = '– noch keine Ausgabe –';
+
+  var state = {
+    doc: null,
+    result: null,
+    mode: 'word',
+    output: '',
+    downloadUrl: null,
+    // song / audio
+    audioUrl: null,
+    songName: '',
+    songMeta: null,
+    songFormat: '',
+    songToken: 0,
+    lrcAutoFilled: false,
+    sessionRestored: false,
+    // steps / stanzas
+    step: 'song',
+    stanzas: null,
+    pendingSeekMs: null,
+    pendingPlay: false,
+    // notices shown in the warnings card (metadata messages etc.)
+    notices: [],
+    // line editor
+    activeLineIndex: null,
+    span: null,
+    tapCursor: 1,
+    loop: false,
+    rate: 1,
+    rafId: null
+  };
+
+  var toastTimer = null;
+
+  /* ---------- session storage (localStorage) ---------- */
+
+  var SESSION_KEY = 'elrc-studio:session:v1';
+
+  function saveSession() {
+    try {
+      if (!window.localStorage) { return; }
+      var result = state.result;
+      var lrc = els.lrcInput ? els.lrcInput.value : '';
+      if (!result || !result.ok || !result.lines || !result.lines.length || !String(lrc).trim()) {
+        window.localStorage.removeItem(SESSION_KEY);
+        return;
+      }
+      var data = {
+        v: 1,
+        lrc: lrc,
+        mode: state.mode,
+        rate: state.rate,
+        step: state.step,
+        lines: result.lines.map(function (l) {
+          return {
+            id: l.id,
+            index: l.index,
+            timeMs: l.timeMs,
+            text: String(l.text || ''),
+            words: (l.words || []).map(function (w) {
+              return { text: String(w.text || ''), startMs: w.startMs, endMs: w.endMs, source: w.source };
+            })
+          };
+        }),
+        warnings: result.warnings || []
+      };
+      window.localStorage.setItem(SESSION_KEY, JSON.stringify(data));
+    } catch (e) { /* storage full or blocked */ }
+  }
+
+  function readSession() {
+    try {
+      if (!window.localStorage) { return null; }
+      var raw = window.localStorage.getItem(SESSION_KEY);
+      if (!raw) { return null; }
+      var data = JSON.parse(raw);
+      if (!data || data.v !== 1 || typeof data.lrc !== 'string' || !data.lrc.trim()) { return null; }
+      if (!Array.isArray(data.lines) || !data.lines.length) { return null; }
+      for (var i = 0; i < data.lines.length; i++) {
+        var l = data.lines[i];
+        if (!l || typeof l.timeMs !== 'number' || typeof l.index !== 'number') { return null; }
+        if (!Array.isArray(l.words) || !l.words.length) { return null; }
+        for (var j = 0; j < l.words.length; j++) {
+          var w = l.words[j];
+          if (!w || typeof w.startMs !== 'number' || typeof w.endMs !== 'number' || typeof w.text !== 'string') { return null; }
+        }
+      }
+      return data;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function restoreSession() {
+    var data = readSession();
+    if (!data) { return false; }
+    try {
+      if (els.lrcInput) { els.lrcInput.value = data.lrc; }
+      state.mode = data.mode === 'syllable' ? 'syllable' : 'word';
+      if (els.timingMode) { els.timingMode.value = state.mode; }
+      state.rate = (typeof data.rate === 'number' && data.rate > 0) ? data.rate : 1;
+      if (els.playbackRate) {
+        var rv = String(state.rate);
+        var known = false;
+        for (var k = 0; k < els.playbackRate.options.length; k++) {
+          if (els.playbackRate.options[k].value === rv) { known = true; break; }
+        }
+        if (known) { els.playbackRate.value = rv; } else { state.rate = 1; els.playbackRate.value = '1'; }
+      }
+      var doc = C.parse(data.lrc);
+      var lines = data.lines.map(function (l) {
+        return {
+          id: l.id,
+          index: l.index,
+          timeMs: l.timeMs,
+          text: String(l.text || ''),
+          words: l.words.map(function (w) {
+            return {
+              text: w.text,
+              startMs: w.startMs,
+              endMs: w.endMs,
+              source: w.source === 'original' ? 'original' : 'interpolated'
+            };
+          })
+        };
+      });
+      var stats = { lines: 0, words: 0, original: 0, interpolated: 0 };
+      lines.forEach(function (l) {
+        stats.lines += 1;
+        (l.words || []).forEach(function (w) {
+          stats.words += 1;
+          if (w.source === 'original') { stats.original += 1; } else { stats.interpolated += 1; }
+        });
+      });
+      state.doc = doc;
+      state.result = {
+        ok: true,
+        errors: [],
+        lines: lines,
+        warnings: Array.isArray(data.warnings) ? data.warnings : [],
+        stats: stats
+      };
+      state.lrcAutoFilled = false;
+      state.sessionRestored = true;
+      state.step = (data.step === 'lines' || data.step === 'table' || data.step === 'export') ? data.step : 'song';
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /* ---------- steps (views) ---------- */
+
+  var STEPS = ['song', 'lines', 'table', 'export'];
+
+  function hasResult() {
+    return !!(state.result && state.result.ok && state.result.lines && state.result.lines.length);
+  }
+
+  function showStep(name) {
+    if (STEPS.indexOf(name) < 0) { name = 'song'; }
+    var ok = hasResult();
+    if (name !== 'song' && !ok) { name = 'song'; }
+
+    if (name !== 'lines') {
+      var hadActive = state.activeLineIndex !== null;
+      closeEditorInternal();
+      if (hadActive) { renderLineList(); }
+    }
+
+    state.step = name;
+    STEPS.forEach(function (key) {
+      var view = els.views ? els.views[key] : null;
+      if (view) { view.classList.toggle('hidden', key !== name); }
+    });
+    (els.stepperButtons || []).forEach(function (btn) {
+      var key = btn.dataset ? btn.dataset.step : btn.getAttribute('data-step');
+      var enabled = (key === 'song') || ok;
+      btn.disabled = !enabled;
+      var active = key === name;
+      btn.classList.toggle('is-active', active);
+      if (active) { btn.setAttribute('aria-current', 'step'); }
+      else { btn.removeAttribute('aria-current'); }
+    });
+    if (els.dangerZone && name !== 'lines') { els.dangerZone.open = false; }
+    try { window.scrollTo(0, 0); } catch (e) { /* ignore */ }
+    saveSession();
+  }
+
+  /* ---------- stanzas ---------- */
+
+  function refreshStanzas() {
+    state.stanzas = null;
+    if (!hasResult()) { return; }
+    try {
+      if (C && typeof C.buildStanzas === 'function') {
+        state.stanzas = C.buildStanzas(state.result.lines);
+      }
+    } catch (e) {
+      state.stanzas = null;
+    }
+    // Fallback: one stanza with all lines
+    if (!state.stanzas || !state.stanzas.stanzas || !state.stanzas.stanzas.length) {
+      var idxs = state.result.lines.map(function (l) { return l.index; });
+      var map = {};
+      idxs.forEach(function (i) { map[i] = 1; });
+      state.stanzas = { stanzas: [{ number: 1, lineIndexes: idxs }], stanzaOfLine: map };
+    }
+  }
+
+  function currentStanzaNumber() {
+    var st = state.stanzas;
+    if (!st || state.activeLineIndex === null) { return 0; }
+    return st.stanzaOfLine[state.activeLineIndex] || 0;
+  }
+
+  function stanzaLines(stanzaNumber) {
+    var out = [];
+    var st = state.stanzas;
+    if (!st || !st.stanzas) { return out; }
+    for (var i = 0; i < st.stanzas.length; i++) {
+      if (st.stanzas[i].number === stanzaNumber) {
+        (st.stanzas[i].lineIndexes || []).forEach(function (idx) {
+          var line = findLine(idx);
+          if (line) { out.push(line); }
+        });
+        break;
+      }
+    }
+    return out;
+  }
+
+  function stanzaIsDone(stanzaNumber) {
+    var lines = stanzaLines(stanzaNumber);
+    return lines.length > 0 && lines.every(lineIsEdited);
+  }
+
+  function nextStanzaNumber(stanzaNumber) {
+    var st = state.stanzas;
+    if (!st || !st.stanzas) { return 0; }
+    for (var i = 0; i < st.stanzas.length; i++) {
+      if (st.stanzas[i].number === stanzaNumber) {
+        var nxt = st.stanzas[i + 1];
+        return (nxt && nxt.number) || 0;
+      }
+    }
+    return 0;
+  }
+
+  function renderStanzaProgress() {
+    var el = els.stanzaProgress;
+    if (!el) { return; }
+    var st = state.stanzas;
+    if (!st || !st.stanzas || !st.stanzas.length) {
+      el.textContent = '';
+      return;
+    }
+    var num = currentStanzaNumber();
+    if (!num) {
+      for (var i = 0; i < st.stanzas.length; i++) {
+        if (!stanzaIsDone(st.stanzas[i].number)) { num = st.stanzas[i].number; break; }
+      }
+      if (!num) { num = st.stanzas[st.stanzas.length - 1].number; }
+    }
+    var lines = stanzaLines(num);
+    var doneCount = lines.filter(lineIsEdited).length;
+    el.textContent = 'Strophe ' + num + ' von ' + st.stanzas.length + ' · ' + doneCount + ' von ' + lines.length
+      + (lines.length === 1 ? ' Zeile getimt' : ' Zeilen getimt');
+  }
+
+  function renderStanzaActions() {
+    var line = getActiveLine();
+    var num = line ? currentStanzaNumber() : 0;
+    var st = state.stanzas;
+    if (els.editorStanza) {
+      els.editorStanza.textContent = (num && st && st.stanzas)
+        ? 'Strophe ' + num + (st.stanzas.length > 1 ? ' von ' + st.stanzas.length : '')
+        : '';
+    }
+    var bar = els.nextActions;
+    if (!bar) { return; }
+    var done = !!(line && num && stanzaIsDone(num));
+    var next = done ? nextStanzaNumber(num) : 0;
+    var showNext = done && next > 0;
+    var showFinish = done && !next;
+    bar.classList.toggle('hidden', !(showNext || showFinish));
+    if (els.btnNextStanza) { els.btnNextStanza.classList.toggle('hidden', !showNext); }
+    if (els.btnToLyrics) { els.btnToLyrics.classList.toggle('hidden', !showFinish); }
+  }
+
+  function goNextStanza() {
+    var num = currentStanzaNumber();
+    var next = num ? nextStanzaNumber(num) : 0;
+    if (!next && state.stanzas && state.stanzas.stanzas && state.stanzas.stanzas.length) {
+      // No active line: jump to the first unfinished stanza.
+      for (var i = 0; i < state.stanzas.stanzas.length; i++) {
+        if (!stanzaIsDone(state.stanzas.stanzas[i].number)) { next = state.stanzas.stanzas[i].number; break; }
+      }
+    }
+    if (!next) { return; }
+    var lines = stanzaLines(next);
+    if (!lines.length) { return; }
+    openEditor(lines[0].index);
+    showToast('Strophe ' + next + ' geöffnet.');
+  }
+
+  function goToLyrics() {
+    var hadActive = state.activeLineIndex !== null;
+    closeEditorInternal();
+    if (hadActive) { renderLineList(); }
+    showStep('export');
+  }
+
+  /* ---------- small helpers ---------- */
+
+  function showToast(message, isError) {
+    if (!els.toast) { return; }
+    els.toast.textContent = String(message || '');
+    els.toast.classList.toggle('toast-error', !!isError);
+    els.toast.classList.add('show');
+    if (toastTimer) { window.clearTimeout(toastTimer); }
+    toastTimer = window.setTimeout(function () {
+      els.toast.classList.remove('show');
+      toastTimer = null;
+    }, isError ? 3600 : 2400);
+  }
+
+  function clearNode(node) {
+    while (node && node.firstChild) { node.removeChild(node.firstChild); }
+  }
+
+  function findLine(lineIndex) {
+    var lines = (state.result && state.result.lines) || [];
+    var i;
+    for (i = 0; i < lines.length; i++) {
+      if (lines[i].index === lineIndex) { return lines[i]; }
+    }
+    // Fallback: position in list (1-based display index)
+    return lines[lineIndex - 1] || null;
+  }
+
+  function safeFormat(ms) {
+    if (typeof ms !== 'number' || !isFinite(ms)) { return ''; }
+    try {
+      return C.formatTime(ms);
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function roundTo10(ms) {
+    return Math.round(ms / 10) * 10;
+  }
+
+  function clamp(value, min, max) {
+    if (max < min) { max = min; }
+    return Math.min(Math.max(value, min), max);
+  }
+
+  function baseName(name) {
+    return String(name || '').replace(/\.[^.\/\\]+$/, '');
+  }
+
+  /* ---------- filename + download ---------- */
+
+  function sanitizeNamePart(value) {
+    return String(value || '')
+      .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function buildFileName() {
+    var ti = '';
+    var ar = '';
+    var meta = (state.doc && state.doc.meta) || [];
+    meta.forEach(function (m) {
+      if (!m) { return; }
+      var key = String(m.key || '').toLowerCase();
+      if (key === 'ti' && m.value) { ti = m.value; }
+      if (key === 'ar' && m.value) { ar = m.value; }
+    });
+    ti = sanitizeNamePart(ti);
+    ar = sanitizeNamePart(ar);
+    var base = '';
+    if (ti && ar) { base = ti + ' - ' + ar; }
+    else if (ti) { base = ti; }
+    else if (ar) { base = ar; }
+    if (!base) { base = 'song'; }
+    return base + '.elrc.lrc';
+  }
+
+  function revokeDownloadUrl() {
+    if (state.downloadUrl) {
+      try { URL.revokeObjectURL(state.downloadUrl); } catch (e) { /* ignore */ }
+      state.downloadUrl = null;
+    }
+  }
+
+  function updateDownload() {
+    var link = els.btnDownload;
+    if (!link) { return; }
+    revokeDownloadUrl();
+    if (!state.output) {
+      link.removeAttribute('href');
+      link.classList.add('is-disabled');
+      link.setAttribute('aria-disabled', 'true');
+      link.setAttribute('tabindex', '-1');
+      link.setAttribute('download', 'song.elrc.lrc');
+      return;
+    }
+    var blob;
+    try {
+      blob = new Blob([state.output], { type: 'text/plain;charset=utf-8' });
+      state.downloadUrl = URL.createObjectURL(blob);
+    } catch (e) {
+      link.removeAttribute('href');
+      link.classList.add('is-disabled');
+      link.setAttribute('aria-disabled', 'true');
+      showToast('Download konnte nicht vorbereitet werden.', true);
+      return;
+    }
+    link.href = state.downloadUrl;
+    link.setAttribute('download', buildFileName());
+    link.classList.remove('is-disabled');
+    link.removeAttribute('aria-disabled');
+    link.removeAttribute('tabindex');
+  }
+
+  /* ---------- stats ---------- */
+
+  function recountStats(result) {
+    var lines = 0;
+    var words = 0;
+    var original = 0;
+    var interpolated = 0;
+    ((result && result.lines) || []).forEach(function (line) {
+      lines += 1;
+      (line.words || []).forEach(function (w) {
+        words += 1;
+        if (w && w.source === 'original') { original += 1; }
+        else { interpolated += 1; }
+      });
+    });
+    result.stats = { lines: lines, words: words, original: original, interpolated: interpolated };
+    return result.stats;
+  }
+
+  /* ---------- rendering: output / stats / warnings ---------- */
+
+  function renderOutput() {
+    var pre = els.output;
+    var result = state.result;
+    var text = '';
+    if (result && result.ok && result.lines && result.lines.length) {
+      try {
+        text = C.toElrc(result, state.doc);
+      } catch (err) {
+        text = '';
+        showToast('Ausgabe konnte nicht erzeugt werden: ' + (err && err.message ? err.message : String(err)), true);
+      }
+    }
+    state.output = text;
+    if (pre) {
+      pre.textContent = text || EMPTY_OUTPUT;
+      pre.classList.toggle('is-empty', !text);
+    }
+    if (els.btnCopy) { els.btnCopy.disabled = !text; }
+    updateDownload();
+  }
+
+  function renderStats() {
+    var box = els.stats;
+    if (!box) { return; }
+    clearNode(box);
+    var result = state.result;
+    if (!result || !result.ok || !result.lines || !result.lines.length) { return; }
+
+    var units = 0;
+    var original = 0;
+    var interpolated = 0;
+    result.lines.forEach(function (line) {
+      (line.words || []).forEach(function (w) {
+        units += 1;
+        if (w && w.source === 'original') { original += 1; }
+        else { interpolated += 1; }
+      });
+    });
+
+    function addChip(label, cls) {
+      var span = document.createElement('span');
+      span.className = 'chip' + (cls ? ' ' + cls : '');
+      span.textContent = label;
+      box.appendChild(span);
+    }
+
+    var lineCount = result.lines.length;
+    var unitSingular = state.mode === 'syllable' ? 'Silbe' : 'Wort';
+    var unitPlural = state.mode === 'syllable' ? 'Silben' : 'Wörter';
+    addChip(lineCount + ' ' + (lineCount === 1 ? 'Zeile' : 'Zeilen'));
+    addChip(units + ' ' + (units === 1 ? unitSingular : unitPlural));
+    addChip(interpolated + ' interpoliert', 'chip-accent');
+    addChip(original + ' original');
+  }
+
+  function renderWarnings() {
+    var card = els.warningsCard;
+    var list = els.warningsList;
+    if (!card || !list) { return; }
+    clearNode(list);
+
+    var items = [];
+    var result = state.result;
+
+    if (result && result.errors && result.errors.length) {
+      result.errors.forEach(function (msg) {
+        items.push({ text: String(msg || 'Unbekannter Fehler.'), error: true });
+      });
+    }
+
+    (state.notices || []).forEach(function (msg) {
+      if (msg) { items.push({ text: String(msg), error: false }); }
+    });
+
+    var docWarnings = (state.doc && state.doc.warnings) || [];
+    docWarnings.forEach(function (msg) {
+      items.push({ text: String(msg || ''), error: false });
+    });
+
+    if (result && result.warnings && result.warnings.length) {
+      result.warnings.forEach(function (w) {
+        if (!w) { return; }
+        var reason = String(w.reason || w.message || '');
+        var line = null;
+        if (w.lineId !== undefined && w.lineId !== null) {
+          var lines = result.lines || [];
+          for (var i = 0; i < lines.length; i++) {
+            if (lines[i].id === w.lineId) { line = lines[i]; break; }
+          }
+        }
+        var text = reason;
+        if (line && line.index) {
+          text = 'Zeile ' + line.index + ': ' + reason;
+        } else if (w.lineText) {
+          text = '„' + String(w.lineText) + '“: ' + reason;
+        }
+        if (text) { items.push({ text: text, error: false }); }
+      });
+    }
+
+    if (!items.length) {
+      card.classList.add('hidden');
+      return;
+    }
+
+    items.forEach(function (item) {
+      var li = document.createElement('li');
+      li.className = 'warn-item' + (item.error ? ' warn-error' : '');
+      li.textContent = item.text;
+      list.appendChild(li);
+    });
+    card.classList.remove('hidden');
+  }
+
+  /* ---------- rendering: line list ---------- */
+
+  function lineIsEdited(line) {
+    return (line.words || []).some(function (w, i) {
+      return i > 0 && w.source === 'original';
+    });
+  }
+
+  function buildLineRow(line) {
+    var li = document.createElement('li');
+    li.className = 'line-row';
+
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'line-item';
+    btn.dataset.lineIndex = String(line.index);
+    if (state.activeLineIndex === line.index) { btn.classList.add('is-active'); }
+
+    var no = document.createElement('span');
+    no.className = 'line-no';
+    no.textContent = safeFormat(line.timeMs);
+
+    var txt = document.createElement('span');
+    txt.className = 'line-text';
+    txt.textContent = String(line.text || '');
+
+    var edited = lineIsEdited(line);
+    var st = document.createElement('span');
+    st.className = 'line-state' + (edited ? ' is-edited' : '');
+    st.textContent = edited ? 'angepasst' : 'auto';
+
+    var arrow = document.createElement('span');
+    arrow.className = 'line-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = '›';
+
+    btn.appendChild(no);
+    btn.appendChild(txt);
+    btn.appendChild(st);
+    btn.appendChild(arrow);
+    li.appendChild(btn);
+    return li;
+  }
+
+  function renderLineList() {
+    var list = els.lineList;
+    var empty = els.linesEmpty;
+    if (!list) { return; }
+    clearNode(list);
+    refreshStanzas();
+
+    var result = state.result;
+    var lines = (result && result.ok && result.lines) || [];
+
+    if (!lines.length) {
+      if (empty) { empty.classList.remove('hidden'); empty.classList.add('visible'); }
+      renderStanzaProgress();
+      renderStanzaActions();
+      return;
+    }
+    if (empty) { empty.classList.add('hidden'); empty.classList.remove('visible'); }
+
+    var frag = document.createDocumentFragment();
+    var stanzas = (state.stanzas && state.stanzas.stanzas) || [];
+
+    if (!stanzas.length) {
+      lines.forEach(function (line) { frag.appendChild(buildLineRow(line)); });
+    } else {
+      stanzas.forEach(function (stanza) {
+        var group = document.createElement('li');
+        group.className = 'stanza-group';
+        group.dataset.stanza = String(stanza.number);
+
+        var head = document.createElement('div');
+        head.className = 'stanza-head';
+
+        var title = document.createElement('span');
+        title.className = 'stanza-title';
+        title.textContent = 'Strophe ' + stanza.number;
+
+        var slines = stanzaLines(stanza.number);
+        var doneCount = slines.filter(lineIsEdited).length;
+
+        var prog = document.createElement('span');
+        prog.className = 'stanza-progress' + (slines.length > 0 && doneCount === slines.length ? ' is-done' : '');
+        prog.textContent = doneCount + '/' + slines.length + ' getimt';
+
+        head.appendChild(title);
+        head.appendChild(prog);
+        group.appendChild(head);
+
+        var inner = document.createElement('ol');
+        inner.className = 'stanza-lines';
+        (stanza.lineIndexes || []).forEach(function (idx) {
+          var line = findLine(idx);
+          if (line) { inner.appendChild(buildLineRow(line)); }
+        });
+        group.appendChild(inner);
+        frag.appendChild(group);
+      });
+    }
+
+    list.appendChild(frag);
+    renderStanzaProgress();
+    renderStanzaActions();
+  }
+
+  /* ---------- audio helpers ---------- */
+
+  function audioReady() {
+    return !!(els.audio && state.audioUrl);
+  }
+
+  function revokeAudioUrl() {
+    if (state.audioUrl) {
+      try { URL.revokeObjectURL(state.audioUrl); } catch (e) { /* ignore */ }
+      state.audioUrl = null;
+    }
+  }
+
+  function songDurationMs() {
+    var a = els.audio;
+    if (a && isFinite(a.duration) && a.duration > 0) { return a.duration * 1000; }
+    return 0;
+  }
+
+  function setAudioSource(file) {
+    var a = els.audio;
+    if (a) {
+      try { if (!a.paused) { a.pause(); } } catch (e) { /* ignore */ }
+    }
+    revokeAudioUrl();
+    state.pendingSeekMs = null;
+    state.pendingPlay = false;
+    try {
+      state.audioUrl = URL.createObjectURL(file);
+    } catch (e) {
+      state.audioUrl = null;
+      showToast('Audiodatei konnte nicht geöffnet werden.', true);
+      return;
+    }
+    state.songName = file.name || 'Song';
+    if (a) {
+      a.src = state.audioUrl;
+      try { a.load(); } catch (e) { /* ignore */ }
+      applyPlaybackRate();
+    }
+  }
+
+  function removeAudio() {
+    var a = els.audio;
+    stopTicker();
+    state.pendingSeekMs = null;
+    state.pendingPlay = false;
+    revokeAudioUrl();
+    if (a) {
+      try { if (!a.paused) { a.pause(); } } catch (e) { /* ignore */ }
+      a.removeAttribute('src');
+      try { a.load(); } catch (e) { /* ignore */ }
+    }
+    state.songName = '';
+    state.songMeta = null;
+    state.songFormat = '';
+    if (els.songInput) { els.songInput.value = ''; }
+    if (els.songInfo) { els.songInfo.classList.add('hidden'); }
+    updatePlayState();
+  }
+
+  function updatePlayState() {
+    var a = els.audio;
+    var playing = !!(a && audioReady() && !a.paused && !a.ended);
+    if (els.btnPlaySpan) { els.btnPlaySpan.textContent = playing ? 'Pause' : 'Ausschnitt abspielen'; }
+    if (els.btnLoopToggle) { els.btnLoopToggle.setAttribute('aria-pressed', state.loop ? 'true' : 'false'); }
+  }
+
+  function applyPlaybackRate() {
+    var a = els.audio;
+    var rate = Number(state.rate);
+    if (!isFinite(rate) || rate <= 0) { rate = 1; }
+    if (a) {
+      try { a.defaultPlaybackRate = rate; } catch (e) { /* ignore */ }
+      try { a.playbackRate = rate; } catch (e) { /* ignore */ }
+    }
+  }
+
+  function setPlaybackRateFromUi() {
+    var v = els.playbackRate ? Number(els.playbackRate.value) : 1;
+    state.rate = (isFinite(v) && v > 0) ? v : 1;
+    applyPlaybackRate();
+    saveSession();
+  }
+
+  function currentPosMs() {
+    var a = els.audio;
+    if (!a || !audioReady() || a.readyState < 1) {
+      return state.span ? state.span.startMs : 0;
+    }
+    return a.currentTime * 1000;
+  }
+
+  function applyPendingAudio() {
+    var a = els.audio;
+    if (!a || !audioReady() || a.readyState < 1) { return; }
+    if (state.pendingSeekMs !== null && state.pendingSeekMs !== undefined) {
+      var ms = state.pendingSeekMs;
+      state.pendingSeekMs = null;
+      try { a.currentTime = Math.max(0, ms / 1000); } catch (e) { /* ignore */ }
+    }
+    if (state.pendingPlay) {
+      state.pendingPlay = false;
+      playSpan();
+    }
+  }
+
+  function pauseAudio() {
+    var a = els.audio;
+    if (!a) { return; }
+    try { if (!a.paused) { a.pause(); } } catch (e) { /* ignore */ }
+    updatePlayState();
+  }
+
+  /* ---------- song info / metadata ---------- */
+
+  function setLyricsBadge(text, cls) {
+    if (!els.songLyricsBadge) { return; }
+    els.songLyricsBadge.className = 'badge ' + (cls || 'badge-neutral');
+    els.songLyricsBadge.textContent = String(text || '');
+  }
+
+  function updateSongInfo() {
+    if (!els.songInfo) { return; }
+    var hasSong = !!state.audioUrl;
+    els.songInfo.classList.toggle('hidden', !hasSong);
+    if (!hasSong) { return; }
+    var meta = state.songMeta || {};
+    var title = meta.title ? String(meta.title) : baseName(state.songName);
+    if (els.songTitle) { els.songTitle.textContent = title; }
+    var parts = [];
+    if (meta.artist) { parts.push(String(meta.artist)); }
+    if (meta.album) { parts.push(String(meta.album)); }
+    if (state.songFormat) { parts.push(String(state.songFormat).toUpperCase()); }
+    var dur = songDurationMs();
+    if (dur > 0) { parts.push(safeFormat(dur)); }
+    if (els.songMeta) { els.songMeta.textContent = parts.join(' · '); }
+  }
+
+  function readFileBuffer(file, done) {
+    var settled = false;
+    function finish(buf) {
+      if (settled) { return; }
+      settled = true;
+      done(buf);
+    }
+    try {
+      if (file && typeof file.arrayBuffer === 'function') {
+        file.arrayBuffer().then(function (buf) { finish(buf); }, function () { finish(null); });
+        return;
+      }
+    } catch (e) { /* fall through to FileReader */ }
+    try {
+      var fr = new FileReader();
+      fr.onload = function () { finish(fr.result); };
+      fr.onerror = function () { finish(null); };
+      fr.readAsArrayBuffer(file);
+    } catch (e2) {
+      finish(null);
+    }
+  }
+
+  function lrcWithMeta(lrcText, meta) {
+    var out = String(lrcText || '').replace(/^\uFEFF/, '').trim();
+    var prefix = [];
+    if (meta && meta.title && !/^\[ti:.*\]\s*$/mi.test(out)) {
+      prefix.push('[ti:' + String(meta.title).replace(/[\r\n]+/g, ' ') + ']');
+    }
+    if (meta && meta.artist && !/^\[ar:.*\]\s*$/mi.test(out)) {
+      prefix.push('[ar:' + String(meta.artist).replace(/[\r\n]+/g, ' ') + ']');
+    }
+    return prefix.length ? prefix.join('\n') + '\n' + out : out;
+  }
+
+  function lyricSignature(lrcText) {
+    try {
+      var doc = C.parse(lrcText);
+      return doc.entries.filter(function (e) { return e.type === 'lyric'; })
+        .map(function (e) { return e.timeMs + '|' + e.text; }).join('\n');
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function sameLyricContent(a, b) {
+    var sa = lyricSignature(a);
+    return !!sa && sa === lyricSignature(b);
+  }
+
+  function onSongPicked() {
+    var file = els.songInput && els.songInput.files && els.songInput.files[0];
+    if (!file) { return; }
+    var token = ++state.songToken;
+
+    closeEditorInternal();
+    state.notices = [];
+
+    // A new song invalidates lines that were auto-imported from the previous song.
+    if (state.lrcAutoFilled) {
+      if (els.lrcInput) { els.lrcInput.value = ''; }
+      state.doc = null;
+      state.result = null;
+      state.lrcAutoFilled = false;
+      if (els.manualLrc) { els.manualLrc.open = false; }
+    }
+
+    state.songMeta = null;
+    state.songFormat = '';
+    setAudioSource(file);
+
+    if (els.songInfo) { els.songInfo.classList.remove('hidden'); }
+    setLyricsBadge('Lese Metadaten …', 'badge-neutral');
+    updateSongInfo();
+    renderAll();
+
+    readFileBuffer(file, function (buffer) {
+      if (token !== state.songToken) { return; }
+      var meta = null;
+      var failed = false;
+      try {
+        if (A && typeof A.readMetadata === 'function') {
+          if (buffer) { meta = A.readMetadata(buffer); } else { failed = true; }
+        } else {
+          failed = true;
+        }
+      } catch (e) {
+        meta = null;
+        failed = true;
+      }
+      applySongMeta(token, meta, failed);
+    });
+  }
+
+  function applySongMeta(token, meta, failed) {
+    if (token !== state.songToken) { return; }
+    state.songMeta = meta || null;
+    state.songFormat = (meta && meta.format) ? meta.format : '';
+    updateSongInfo();
+
+    var extra = (meta && meta.warnings && meta.warnings.length) ? meta.warnings.slice() : [];
+    var kind = meta && meta.lyricsKind;
+    var lyrics = (meta && meta.lyrics) ? String(meta.lyrics).trim() : '';
+
+    if (failed) {
+      setLyricsBadge('Metadaten nicht lesbar', 'badge-neutral');
+      state.notices = ['Metadaten konnten nicht gelesen werden. Der Song lässt sich trotzdem abspielen.'];
+      renderWarnings();
+      return;
+    }
+
+    if (kind === 'lrc' && lyrics) {
+      setLyricsBadge('Synced Lyrics übernommen', 'badge-original');
+      var existingText = els.lrcInput ? els.lrcInput.value : '';
+      if (state.result && state.result.ok && existingText.trim() && sameLyricContent(existingText, lyrics)) {
+        // Same lyrics as the current lines: keep the word timings already set (incl. restored session).
+        state.lrcAutoFilled = true;
+        if (els.manualLrc) { els.manualLrc.open = false; }
+        saveSession();
+        if (state.sessionRestored) {
+          state.sessionRestored = false;
+          showToast('Song geladen – deine gespeicherten Zeiten sind wieder da.');
+        }
+        return;
+      }
+      if (els.lrcInput) { els.lrcInput.value = lrcWithMeta(lyrics, meta); }
+      state.lrcAutoFilled = true;
+      state.sessionRestored = false;
+      if (els.manualLrc) { els.manualLrc.open = false; }
+      // Stay on step 1: the user presses „Zeilen aufbauen“ to go on.
+      runInterpolate({ silent: true, keepNotices: false, stay: true });
+      state.notices = extra.slice();
+      renderWarnings();
+      if (state.result && state.result.ok) {
+        var n = state.result.lines.length;
+        showToast(n + (n === 1 ? ' Zeile' : ' Zeilen') + ' aus den Metadaten übernommen.');
+      }
+      return;
+    }
+
+    if (kind === 'plain' && lyrics) {
+      setLyricsBadge('Songtext ohne Zeitstempel', 'badge-interpolated');
+      if (els.lrcInput) { els.lrcInput.value = lyrics; }
+      state.lrcAutoFilled = true;
+      if (els.manualLrc) { els.manualLrc.open = true; }
+      closeEditorInternal();
+      state.doc = null;
+      state.result = null;
+      state.notices = ['Songtext aus den Metadaten hat keine Zeitstempel. Ergänze [mm:ss.xx] vor jeder Zeile und interpoliere.'].concat(extra);
+      renderAll();
+      return;
+    }
+
+    setLyricsBadge('Keine Lyrics in den Metadaten', 'badge-neutral');
+    state.notices = ['Keine Lyrics in den Metadaten gefunden. Du kannst eine LRC von Hand einfügen.'].concat(extra);
+    renderWarnings();
+  }
+
+  /* ---------- rendering: line editor ---------- */
+
+  function getActiveLine() {
+    if (state.activeLineIndex === null) { return null; }
+    return findLine(state.activeLineIndex);
+  }
+
+  function nextUnsetIndex(line) {
+    var words = (line && line.words) || [];
+    for (var i = 1; i < words.length; i++) {
+      if (words[i].source !== 'original') { return i; }
+    }
+    return -1;
+  }
+
+  function updateSpanUi(posMs) {
+    var s = state.span;
+    if (!s) { return; }
+    var dur = Math.max(1, s.endMs - s.startMs);
+    var clamped = clamp(posMs, s.startMs, s.endMs);
+    if (els.spanProgress) {
+      els.spanProgress.value = String(Math.round(1000 * (clamped - s.startMs) / dur));
+    }
+    if (els.spanTime) {
+      els.spanTime.textContent = safeFormat(clamped) + ' / ' + safeFormat(s.endMs);
+    }
+  }
+
+  function updateCurrentChip(posMs) {
+    if (!els.lineWords) { return; }
+    var line = getActiveLine();
+    if (!line) { return; }
+    var chips = els.lineWords.querySelectorAll('.word-chip');
+    var words = line.words || [];
+    for (var i = 0; i < chips.length; i++) {
+      var w = words[i];
+      if (!w) { continue; }
+      var cur = posMs >= w.startMs && posMs < w.endMs;
+      if (cur) { chips[i].classList.add('is-current'); }
+      else { chips[i].classList.remove('is-current'); }
+    }
+  }
+
+  function tickPlayback() {
+    var a = els.audio;
+    var s = state.span;
+    if (!a || !s) { return; }
+    var pos = a.currentTime * 1000;
+    if (pos >= s.endMs) {
+      if (state.loop) {
+        try { a.currentTime = s.startMs / 1000 + 0.001; } catch (e) { /* ignore */ }
+        pos = s.startMs;
+      } else {
+        try {
+          a.pause();
+          a.currentTime = s.endMs / 1000;
+        } catch (e) { /* ignore */ }
+        pos = s.endMs;
+      }
+    }
+    updateSpanUi(pos);
+    updateCurrentChip(pos);
+  }
+
+  function stopTicker() {
+    if (state.rafId !== null) {
+      try { window.cancelAnimationFrame(state.rafId); } catch (e) { /* ignore */ }
+      state.rafId = null;
+    }
+  }
+
+  function startTicker() {
+    stopTicker();
+    function step() {
+      state.rafId = null;
+      if (state.activeLineIndex === null || !state.span) { return; }
+      tickPlayback();
+      var a = els.audio;
+      if (a && !a.paused && !a.ended) {
+        state.rafId = window.requestAnimationFrame(step);
+      }
+    }
+    state.rafId = window.requestAnimationFrame(step);
+  }
+
+  function playSpan() {
+    var line = getActiveLine();
+    var s = state.span;
+    if (!line || !s) { return; }
+    var a = els.audio;
+    if (!a || !audioReady()) {
+      showToast('Kein Song geladen.', true);
+      return;
+    }
+    if (a.readyState < 1) {
+      state.pendingSeekMs = s.startMs + 1;
+      state.pendingPlay = true;
+      return;
+    }
+    if (a.currentTime < s.startMs / 1000 - 0.001 || a.currentTime >= s.endMs / 1000 - 0.02) {
+      try { a.currentTime = s.startMs / 1000 + 0.001; } catch (e) { /* ignore */ }
+    }
+    try {
+      var p = a.play();
+      if (p && typeof p.then === 'function') { p.catch(function () { /* aborted or blocked */ }); }
+    } catch (e) { /* ignore */ }
+    updatePlayState();
+    startTicker();
+  }
+
+  function renderLineEditor() {
+    var line = getActiveLine();
+    if (!line || !state.span) {
+      if (els.lineEditor) { els.lineEditor.classList.add('hidden'); }
+      if (els.nextActions) { els.nextActions.classList.add('hidden'); }
+      return;
+    }
+    var s = state.span;
+    var ready = audioReady();
+    if (els.lineEditor) { els.lineEditor.classList.remove('hidden'); }
+    if (els.lineEditorRange) {
+      els.lineEditorRange.textContent = 'Ausschnitt ' + safeFormat(s.startMs) + ' – ' + safeFormat(s.endMs);
+    }
+    if (els.lineEditorText) { els.lineEditorText.textContent = String(line.text || ''); }
+
+    state.tapCursor = nextUnsetIndex(line);
+    var pos = ready ? currentPosMs() : s.startMs;
+
+    var box = els.lineWords;
+    if (box) {
+      clearNode(box);
+      var frag = document.createDocumentFragment();
+      (line.words || []).forEach(function (w, i) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'word-chip';
+        b.dataset.wordIndex = String(i);
+        if (i === 0) { b.classList.add('is-fixed'); }
+        else if (w.source === 'original') { b.classList.add('is-manual'); }
+        if (i === state.tapCursor) { b.classList.add('is-next'); }
+        if (pos >= w.startMs && pos < w.endMs) { b.classList.add('is-current'); }
+        b.setAttribute('aria-label', 'Wort ' + (i + 1) + ': ' + String(w.text || '') + ', Start ' + safeFormat(w.startMs));
+
+        var t = document.createElement('span');
+        t.className = 'word-chip-text';
+        t.textContent = String(w.text || '');
+        var tm = document.createElement('span');
+        tm.className = 'word-chip-time';
+        tm.textContent = safeFormat(w.startMs);
+        b.appendChild(t);
+        b.appendChild(tm);
+        frag.appendChild(b);
+      });
+      box.appendChild(frag);
+    }
+
+    if (els.btnPlaySpan) { els.btnPlaySpan.disabled = !ready; }
+    if (els.btnLoopToggle) { els.btnLoopToggle.disabled = !ready; }
+    if (els.btnTap) { els.btnTap.disabled = !ready; }
+    if (els.spanProgress) { els.spanProgress.disabled = !ready; }
+
+    if (els.lineEditorHint) {
+      els.lineEditorHint.textContent = ready
+        ? 'Starte den Ausschnitt und tippe auf „Wort setzen“, sobald das nächste Wort beginnt. Tippe ein Wort direkt an, um es neu zu setzen.'
+        : 'Kein Song geladen: Der Ausschnitt kann nicht abgespielt werden. Nutze „Reset (diese Zeile)“ oder die Tabelle in Schritt 3 (Prüfen).';
+    }
+
+    updatePlayState();
+    updateSpanUi(pos);
+    renderStanzaActions();
+  }
+
+  function openEditor(lineIndex) {
+    var line = findLine(lineIndex);
+    if (!line) { return; }
+    var words = line.words || [];
+    if (!words.length) {
+      showToast('Diese Zeile hat keine Wörter.');
+      return;
+    }
+    pauseAudio();
+    stopTicker();
+    state.activeLineIndex = line.index;
+    state.span = { startMs: line.timeMs, endMs: words[words.length - 1].endMs };
+    state.tapCursor = nextUnsetIndex(line);
+
+    if (els.lineEditor) { els.lineEditor.classList.remove('hidden'); }
+    renderLineEditor();
+    renderLineList();
+
+    if (els.lineEditor && els.lineEditor.scrollIntoView) {
+      try { els.lineEditor.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+      catch (e) { try { els.lineEditor.scrollIntoView(); } catch (e2) { /* ignore */ } }
+    }
+
+    if (audioReady()) {
+      var a = els.audio;
+      if (a && a.readyState >= 1) {
+        try { a.currentTime = state.span.startMs / 1000 + 0.001; } catch (e) { /* ignore */ }
+        renderLineEditor();
+      }
+      playSpan();
+    } else {
+      updatePlayState();
+    }
+  }
+
+  function closeEditorInternal() {
+    pauseAudio();
+    stopTicker();
+    state.activeLineIndex = null;
+    state.span = null;
+    state.tapCursor = 1;
+    state.pendingPlay = false;
+    state.pendingSeekMs = null;
+    if (els.lineEditor) { els.lineEditor.classList.add('hidden'); }
+    if (els.lineWords) { clearNode(els.lineWords); }
+    if (els.nextActions) { els.nextActions.classList.add('hidden'); }
+  }
+
+  function closeEditor() {
+    closeEditorInternal();
+    renderAll();
+  }
+
+  /* ---------- line editor actions ---------- */
+
+  function afterLineEdit() {
+    renderLineEditor();
+    renderLineList();
+    renderOutput();
+    renderStats();
+    renderTable();
+    saveSession();
+  }
+
+  function setWordStartAtAudio(line, wordIndex) {
+    var s = state.span;
+    if (!s) { return { ok: false, error: 'Kein Ausschnitt aktiv.' }; }
+    var a = els.audio;
+    var raw = (a && a.readyState >= 1) ? a.currentTime * 1000 : s.startMs;
+    var posMs = roundTo10(clamp(raw, s.startMs, s.endMs - 10));
+    return C.setWordTime(state.result, line.index, wordIndex, 'start', C.formatTime(posMs));
+  }
+
+  function tapWord() {
+    var line = getActiveLine();
+    var s = state.span;
+    if (!line || !s) { return; }
+    if (!audioReady()) {
+      showToast('Kein Song geladen.', true);
+      return;
+    }
+    var idx = nextUnsetIndex(line);
+    if (idx < 0) {
+      showToast('Alle Wörter sind gesetzt. Tippe ein Wort direkt an, um es neu zu setzen.');
+      return;
+    }
+    var res;
+    try {
+      res = setWordStartAtAudio(line, idx);
+    } catch (err) {
+      res = { ok: false, error: 'Zeit konnte nicht gesetzt werden: ' + (err && err.message ? err.message : String(err)) };
+    }
+    if (!res || !res.ok) {
+      showToast((res && res.error) || 'Zeit konnte nicht gesetzt werden.', true);
+      return;
+    }
+    afterLineEdit();
+  }
+
+  function handleChipClick(ev) {
+    var target = ev.target;
+    var chip = target && target.closest ? target.closest('.word-chip') : null;
+    if (!chip) { return; }
+    var line = getActiveLine();
+    if (!line || !state.span) { return; }
+    var idx = parseInt(chip.dataset.wordIndex, 10);
+    if (!isFinite(idx)) { return; }
+    if (idx === 0) {
+      showToast('Das erste Wort beginnt mit dem Zeilen-Timestamp.');
+      return;
+    }
+    if (!audioReady()) {
+      showToast('Kein Song geladen.', true);
+      return;
+    }
+    var res;
+    try {
+      res = setWordStartAtAudio(line, idx);
+    } catch (err) {
+      res = { ok: false, error: 'Zeit konnte nicht gesetzt werden: ' + (err && err.message ? err.message : String(err)) };
+    }
+    if (!res || !res.ok) {
+      showToast((res && res.error) || 'Zeit konnte nicht gesetzt werden.', true);
+      return;
+    }
+    afterLineEdit();
+  }
+
+  function mergeLineWarnings(oldWarnings, lineId, freshWarnings, freshLineId) {
+    var out = (oldWarnings || []).filter(function (w) {
+      return !w || w.lineId !== lineId;
+    });
+    (freshWarnings || []).forEach(function (w) {
+      if (w && w.lineId === freshLineId) { out.push(w); }
+    });
+    return out;
+  }
+
+  function redistributeLine() {
+    var line = getActiveLine();
+    if (!line || !state.doc || !state.result || !state.result.ok) { return; }
+    var fresh;
+    try {
+      fresh = C.interpolate(state.doc, { mode: state.mode });
+    } catch (e) {
+      fresh = null;
+    }
+    if (!fresh || !fresh.ok) {
+      showToast('Verteilen nicht möglich.', true);
+      return;
+    }
+    var freshLine = null;
+    for (var i = 0; i < fresh.lines.length; i++) {
+      if (fresh.lines[i].index === line.index) { freshLine = fresh.lines[i]; break; }
+    }
+    if (!freshLine) {
+      showToast('Zeile nicht gefunden.', true);
+      return;
+    }
+    var copy = {
+      id: line.id,
+      index: freshLine.index,
+      timeMs: freshLine.timeMs,
+      text: freshLine.text,
+      words: freshLine.words.map(function (w) {
+        return { text: w.text, startMs: w.startMs, endMs: w.endMs, source: w.source };
+      })
+    };
+    var pos = state.result.lines.indexOf(line);
+    if (pos < 0) { return; }
+    state.result.lines[pos] = copy;
+    state.result.warnings = mergeLineWarnings(state.result.warnings, line.id, fresh.warnings, freshLine.id);
+    recountStats(state.result);
+
+    state.span = { startMs: copy.timeMs, endMs: copy.words[copy.words.length - 1].endMs };
+    state.tapCursor = nextUnsetIndex(copy);
+    renderLineEditor();
+    renderLineList();
+    renderWarnings();
+    renderOutput();
+    renderStats();
+    renderTable();
+    saveSession();
+    showToast('Zeile zurückgesetzt – du kannst neu tippen.');
+  }
+
+  function resetAllTimings() {
+    if (!state.doc || !state.result || !state.result.ok) {
+      showToast('Noch keine Zeilen zum Zurücksetzen.', true);
+      return;
+    }
+    var fresh;
+    try {
+      fresh = C.interpolate(state.doc, { mode: state.mode });
+    } catch (e) {
+      fresh = null;
+    }
+    if (!fresh || !fresh.ok) {
+      showToast('Zurücksetzen nicht möglich.', true);
+      return;
+    }
+    state.result = fresh;
+    var line = getActiveLine();
+    if (line) {
+      var words = line.words || [];
+      state.span = { startMs: line.timeMs, endMs: words.length ? words[words.length - 1].endMs : line.timeMs };
+      state.tapCursor = nextUnsetIndex(line);
+    }
+    renderAll();
+    saveSession();
+    showToast('Alle Zeiten zurückgesetzt – du kannst neu tippen.');
+  }
+
+  function togglePlaySpan() {
+    var a = els.audio;
+    if (!audioReady()) {
+      showToast('Kein Song geladen.', true);
+      return;
+    }
+    if (a && !a.paused && !a.ended) {
+      pauseAudio();
+    } else {
+      playSpan();
+    }
+  }
+
+  /* ---------- rendering: timestamp table ---------- */
+
+  function makeTimeInput(field, lineIndex, wordIndex, valueMs, readOnly, wordLabel) {
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'time-input';
+    input.setAttribute('inputmode', 'decimal');
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('autocapitalize', 'off');
+    input.setAttribute('spellcheck', 'false');
+    input.value = safeFormat(valueMs);
+    input.dataset.formatted = input.value;
+    input.dataset.field = field;
+    input.setAttribute('aria-label', (field === 'start' ? 'Start' : 'Ende') + ', Zeile ' + lineIndex + ', ' + wordLabel);
+    if (readOnly) {
+      input.readOnly = true;
+      input.classList.add('time-fixed');
+      input.title = 'Kommt aus dem Zeilen-Timestamp';
+    }
+    return input;
+  }
+
+  function renderTable() {
+    var body = els.timingBody;
+    var table = els.timingTable;
+    var empty = els.tableEmpty;
+    if (!body) { return; }
+
+    var scrollTop = els.tableWrap ? els.tableWrap.scrollTop : 0;
+    clearNode(body);
+
+    var result = state.result;
+    var lines = (result && result.ok && result.lines) || [];
+    var unitWord = state.mode === 'syllable' ? 'Silbe' : 'Wort';
+
+    if (!lines.length) {
+      if (table) { table.classList.add('hidden'); }
+      if (empty) { empty.classList.remove('hidden'); empty.classList.add('visible'); }
+      return;
+    }
+
+    if (table) { table.classList.remove('hidden'); }
+    if (empty) { empty.classList.add('hidden'); empty.classList.remove('visible'); }
+
+    var frag = document.createDocumentFragment();
+    lines.forEach(function (line, linePos) {
+      var words = line.words || [];
+      words.forEach(function (word, wordPos) {
+        var tr = document.createElement('tr');
+        if (wordPos === 0) {
+          tr.classList.add('line-start');
+          if (linePos > 0) { tr.classList.add('line-gap'); }
+        }
+        tr.dataset.lineIndex = String(line.index);
+        tr.dataset.wordIndex = String(wordPos);
+
+        var tdLine = document.createElement('td');
+        tdLine.className = 'cell-line';
+        tdLine.textContent = wordPos === 0 ? String(line.index) : '';
+        tr.appendChild(tdLine);
+
+        var tdWord = document.createElement('td');
+        tdWord.className = 'cell-word';
+        tdWord.textContent = String(word.text || '');
+        tr.appendChild(tdWord);
+
+        var tdStart = document.createElement('td');
+        tdStart.className = 'cell-time';
+        tdStart.appendChild(makeTimeInput('start', line.index, wordPos, word.startMs, wordPos === 0, unitWord + ' ' + (wordPos + 1)));
+        tr.appendChild(tdStart);
+
+        var tdEnd = document.createElement('td');
+        tdEnd.className = 'cell-time';
+        tdEnd.appendChild(makeTimeInput('end', line.index, wordPos, word.endMs, false, unitWord + ' ' + (wordPos + 1)));
+        tr.appendChild(tdEnd);
+
+        var tdSource = document.createElement('td');
+        tdSource.className = 'cell-source';
+        var badge = document.createElement('span');
+        var isOriginal = word.source === 'original';
+        badge.className = 'badge ' + (isOriginal ? 'badge-original' : 'badge-interpolated');
+        badge.textContent = isOriginal ? 'original' : 'interpoliert';
+        tdSource.appendChild(badge);
+        tr.appendChild(tdSource);
+
+        frag.appendChild(tr);
+      });
+    });
+
+    body.appendChild(frag);
+    if (els.tableWrap) { els.tableWrap.scrollTop = scrollTop; }
+  }
+
+  function renderAll() {
+    refreshStanzas();
+    renderOutput();
+    renderStats();
+    renderWarnings();
+    renderLineList();
+    renderTable();
+    if (state.activeLineIndex !== null) { renderLineEditor(); }
+    else if (els.lineEditor) { els.lineEditor.classList.add('hidden'); }
+    renderStanzaProgress();
+    renderStanzaActions();
+    if (!hasResult() && state.step !== 'song') { showStep('song'); }
+  }
+
+  /* ---------- table editing ---------- */
+
+  function refreshLineRows(lineIndex) {
+    var body = els.timingBody;
+    if (!body) { return; }
+    var line = findLine(lineIndex);
+    if (!line) { return; }
+    var rows = body.querySelectorAll('tr[data-line-index="' + lineIndex + '"]');
+    for (var i = 0; i < rows.length; i++) {
+      var tr = rows[i];
+      var wi = parseInt(tr.dataset.wordIndex, 10);
+      var word = (line.words || [])[wi];
+      if (!word) { continue; }
+      var inputs = tr.querySelectorAll('.time-input');
+      for (var j = 0; j < inputs.length; j++) {
+        var input = inputs[j];
+        if (input.readOnly) { continue; }
+        var field = input.dataset.field;
+        var val = safeFormat(field === 'start' ? word.startMs : word.endMs);
+        input.value = val;
+        input.dataset.formatted = val;
+        input.classList.remove('invalid');
+      }
+      tr.classList.remove('row-error');
+      var badge = tr.querySelector('.badge');
+      if (badge) {
+        var isOriginal = word.source === 'original';
+        badge.className = 'badge ' + (isOriginal ? 'badge-original' : 'badge-interpolated');
+        badge.textContent = isOriginal ? 'original' : 'interpoliert';
+      }
+    }
+  }
+
+  function handleTimeChange(input) {
+    if (!input || !state.result || !state.result.ok) { return; }
+    var tr = input.closest ? input.closest('tr') : null;
+    if (!tr) { return; }
+    var lineIndex = parseInt(tr.dataset.lineIndex, 10);
+    var wordIndex = parseInt(tr.dataset.wordIndex, 10);
+    var field = input.dataset.field === 'end' ? 'end' : 'start';
+    if (!isFinite(lineIndex) || !isFinite(wordIndex)) { return; }
+    if (field === 'start' && wordIndex === 0) {
+      // fixed by the line timestamp
+      input.value = input.dataset.formatted || input.value;
+      return;
+    }
+
+    var res;
+    try {
+      res = C.setWordTime(state.result, lineIndex, wordIndex, field, String(input.value || '').trim());
+    } catch (err) {
+      res = { ok: false, error: 'Zeit konnte nicht gesetzt werden: ' + (err && err.message ? err.message : String(err)) };
+    }
+
+    if (!res || !res.ok) {
+      input.classList.add('invalid');
+      tr.classList.add('row-error');
+      showToast((res && res.error) || 'Ungültige Zeit. Format: mm:ss.xx', true);
+      if (input._revertTimer) { window.clearTimeout(input._revertTimer); }
+      input._revertTimer = window.setTimeout(function () {
+        input._revertTimer = null;
+        if (!document.body.contains(input)) { return; }
+        input.value = input.dataset.formatted || input.value;
+        input.classList.remove('invalid');
+        tr.classList.remove('row-error');
+      }, 1600);
+      return;
+    }
+
+    if (input._revertTimer) {
+      window.clearTimeout(input._revertTimer);
+      input._revertTimer = null;
+    }
+
+    // Edits can move neighbours: refresh the whole line's rows in place (keeps focus stable).
+    refreshLineRows(lineIndex);
+    renderOutput();
+    renderStats();
+    renderLineList();
+    saveSession();
+    if (state.activeLineIndex === lineIndex) {
+      var line = getActiveLine();
+      if (line && line.words && line.words.length) {
+        state.span = { startMs: line.timeMs, endMs: line.words[line.words.length - 1].endMs };
+        renderLineEditor();
+      }
+    }
+  }
+
+  /* ---------- main actions ---------- */
+
+  function runInterpolate(opts) {
+    opts = opts || {};
+    try {
+      if (!C) {
+        showToast('Der Rechenkern (ELRCCore) wurde nicht geladen.', true);
+        return;
+      }
+      var lrcText = els.lrcInput ? els.lrcInput.value : '';
+      if (!String(lrcText).trim()) {
+        if (els.manualLrc) { els.manualLrc.open = true; }
+        showToast('Bitte füge zuerst eine LRC mit Zeilen-Timestamps ein.', true);
+        if (els.lrcInput) { try { els.lrcInput.focus(); } catch (e) { /* ignore */ } }
+        return;
+      }
+      var mode = els.timingMode && els.timingMode.value === 'syllable' ? 'syllable' : 'word';
+      state.mode = mode;
+
+      var doc = C.parse(lrcText);
+      var result = C.interpolate(doc, { mode: mode });
+
+      state.doc = doc;
+      state.result = result;
+      if (!opts.keepNotices) { state.notices = []; }
+      closeEditorInternal();
+      refreshStanzas();
+      renderAll();
+      saveSession();
+
+      if (!result || !result.ok) {
+        var msg = (result && result.errors && result.errors.length) ? result.errors[0] : 'Interpolation nicht möglich.';
+        showToast(msg, true);
+      } else if (!opts.stay) {
+        showStep('lines');
+      }
+    } catch (err) {
+      showToast('Unerwarteter Fehler: ' + (err && err.message ? err.message : String(err)), true);
+    }
+  }
+
+  function loadSample() {
+    try {
+      if (!C || typeof C.makeSample !== 'function') {
+        showToast('Kein Beispiel verfügbar.', true);
+        return;
+      }
+      var sample = C.makeSample() || {};
+      if (els.lrcInput) { els.lrcInput.value = sample.lrc || ''; }
+      state.lrcAutoFilled = false;
+      if (els.manualLrc) { els.manualLrc.open = false; }
+      if (els.timingMode) { els.timingMode.value = 'word'; }
+      runInterpolate({ silent: true });
+      if (!state.result || !state.result.ok) {
+        showToast('Beispiel konnte nicht interpoliert werden.', true);
+      } else {
+        showToast('Demo geladen und interpoliert.');
+      }
+    } catch (err) {
+      showToast('Beispiel konnte nicht geladen werden: ' + (err && err.message ? err.message : String(err)), true);
+    }
+  }
+
+  function clearAll() {
+    closeEditorInternal();
+    if (els.lrcInput) { els.lrcInput.value = ''; }
+    if (els.timingMode) { els.timingMode.value = 'word'; }
+    if (els.manualLrc) { els.manualLrc.open = false; }
+    state.doc = null;
+    state.result = null;
+    state.stanzas = null;
+    state.sessionRestored = false;
+    state.mode = 'word';
+    state.output = '';
+    state.notices = [];
+    state.lrcAutoFilled = false;
+    state.songToken += 1;
+    removeAudio();
+    setLyricsBadge('', 'badge-neutral');
+    renderAll();
+    saveSession();
+    showToast('Alles geleert.');
+  }
+
+  function legacyCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    if (ok) { showToast('In die Zwischenablage kopiert.'); }
+    else { showToast('Kopieren ging nicht. Markiere den Text und kopiere ihn von Hand.', true); }
+  }
+
+  function copyOutput() {
+    if (!state.output) {
+      showToast('Noch keine Ausgabe zum Kopieren.', true);
+      return;
+    }
+    var text = state.output;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        navigator.clipboard.writeText(text).then(function () {
+          showToast('In die Zwischenablage kopiert.');
+        }, function () {
+          legacyCopy(text);
+        });
+      } catch (e) {
+        legacyCopy(text);
+      }
+    } else {
+      legacyCopy(text);
+    }
+  }
+
+  /* ---------- events ---------- */
+
+  if (els.songInput) { els.songInput.addEventListener('change', onSongPicked); }
+  if (els.btnInterpolate) { els.btnInterpolate.addEventListener('click', function () { runInterpolate(); }); }
+  if (els.btnSample) { els.btnSample.addEventListener('click', loadSample); }
+  if (els.btnClear) { els.btnClear.addEventListener('click', clearAll); }
+  if (els.btnCopy) { els.btnCopy.addEventListener('click', copyOutput); }
+
+  if (els.btnDownload) {
+    els.btnDownload.addEventListener('click', function (ev) {
+      if (!state.output) {
+        ev.preventDefault();
+        showToast('Noch keine Ausgabe zum Herunterladen.', true);
+      }
+    });
+  }
+
+  if (els.lineList) {
+    els.lineList.addEventListener('click', function (ev) {
+      var target = ev.target;
+      var btn = target && target.closest ? target.closest('.line-item') : null;
+      if (!btn) { return; }
+      var idx = parseInt(btn.dataset.lineIndex, 10);
+      if (!isFinite(idx)) { return; }
+      openEditor(idx);
+    });
+  }
+
+  if (els.btnCloseEditor) { els.btnCloseEditor.addEventListener('click', closeEditor); }
+  if (els.btnPlaySpan) { els.btnPlaySpan.addEventListener('click', togglePlaySpan); }
+  if (els.btnLoopToggle) {
+    els.btnLoopToggle.addEventListener('click', function () {
+      state.loop = !state.loop;
+      updatePlayState();
+    });
+  }
+  if (els.spanProgress) {
+    els.spanProgress.addEventListener('input', function () {
+      var s = state.span;
+      var a = els.audio;
+      if (!s || !a || !audioReady()) { return; }
+      var v = Number(els.spanProgress.value);
+      if (!isFinite(v)) { v = 0; }
+      var targetMs = s.startMs + (clamp(v, 0, 1000) / 1000) * (s.endMs - s.startMs);
+      try { a.currentTime = targetMs / 1000; } catch (e) { /* ignore */ }
+      updateSpanUi(targetMs);
+      updateCurrentChip(targetMs);
+    });
+  }
+  if (els.btnTap) { els.btnTap.addEventListener('click', tapWord); }
+  if (els.btnRedistribute) { els.btnRedistribute.addEventListener('click', redistributeLine); }
+  if (els.btnResetAll) {
+    els.btnResetAll.addEventListener('click', function () {
+      if (!state.doc || !state.result || !state.result.ok) {
+        showToast('Noch keine Zeilen zum Zurücksetzen.', true);
+        return;
+      }
+      var confirmed = false;
+      try { confirmed = window.confirm('Wirklich alle Zeilen zurücksetzen? Alle getippten Wort-Zeiten gehen verloren.'); }
+      catch (e) { confirmed = false; }
+      if (!confirmed) { return; }
+      if (els.dangerZone) { els.dangerZone.open = false; }
+      resetAllTimings();
+    });
+  }
+  if (els.playbackRate) { els.playbackRate.addEventListener('change', setPlaybackRateFromUi); }
+  if (els.lineWords) { els.lineWords.addEventListener('click', handleChipClick); }
+
+  (els.stepperButtons || []).forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var key = btn.dataset ? btn.dataset.step : btn.getAttribute('data-step');
+      showStep(key);
+    });
+  });
+  if (els.btnNextStanza) { els.btnNextStanza.addEventListener('click', goNextStanza); }
+  if (els.btnToLyrics) { els.btnToLyrics.addEventListener('click', goToLyrics); }
+
+  if (els.audio) {
+    els.audio.addEventListener('loadedmetadata', function () {
+      applyPlaybackRate();
+      applyPendingAudio();
+      updateSongInfo();
+      if (state.activeLineIndex !== null) { updateSpanUi(currentPosMs()); }
+    });
+    els.audio.addEventListener('durationchange', updateSongInfo);
+    els.audio.addEventListener('play', function () {
+      updatePlayState();
+      startTicker();
+    });
+    els.audio.addEventListener('pause', function () {
+      stopTicker();
+      updatePlayState();
+    });
+    els.audio.addEventListener('ended', function () {
+      stopTicker();
+      updatePlayState();
+    });
+    els.audio.addEventListener('error', function () {
+      if (!audioReady() || state.activeLineIndex === null) { return; }
+      showToast('Die Audiodatei konnte nicht abgespielt werden.', true);
+      stopTicker();
+      updatePlayState();
+    });
+  }
+
+  if (els.timingBody) {
+    els.timingBody.addEventListener('change', function (ev) {
+      var target = ev.target;
+      if (target && target.classList && target.classList.contains('time-input')) {
+        handleTimeChange(target);
+      }
+    });
+    els.timingBody.addEventListener('keydown', function (ev) {
+      var target = ev.target;
+      if (!target || !target.classList || !target.classList.contains('time-input')) { return; }
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        target.blur();
+      }
+    });
+  }
+
+  function onTextareaKeydown(ev) {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
+      ev.preventDefault();
+      runInterpolate();
+    }
+  }
+  if (els.lrcInput) { els.lrcInput.addEventListener('keydown', onTextareaKeydown); }
+
+  document.addEventListener('keydown', function (ev) {
+    var editorOpen = !!(els.lineEditor && !els.lineEditor.classList.contains('hidden'));
+    if (!editorOpen) { return; }
+    if (ev.key === 'Escape' || ev.key === 'Esc') {
+      closeEditor();
+      return;
+    }
+    if (ev.key === ' ' || ev.key === 'Spacebar' || ev.code === 'Space') {
+      var t = ev.target;
+      var tag = (t && t.tagName) ? String(t.tagName).toUpperCase() : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'A') { return; }
+      if (t && t.isContentEditable) { return; }
+      ev.preventDefault();
+      tapWord();
+    }
+  });
+
+  window.addEventListener('pagehide', function () {
+    saveSession();
+    revokeDownloadUrl();
+    stopTicker();
+    revokeAudioUrl();
+  });
+
+  // restore the last session from this browser, if any
+  var restored = false;
+  try { restored = restoreSession(); } catch (e) { restored = false; }
+  renderAll();
+  var startStep = (restored && STEPS.indexOf(state.step) >= 0) ? state.step : 'song';
+  if (!hasResult()) { startStep = 'song'; }
+  showStep(startStep);
+  if (restored) {
+    if (els.manualLrc) { els.manualLrc.open = false; }
+    showToast('Letzte Sitzung wiederhergestellt – wähle den Song neu, um weiterzuhören.');
+  }
+})();
+
+</script>
+</body>
+</html>

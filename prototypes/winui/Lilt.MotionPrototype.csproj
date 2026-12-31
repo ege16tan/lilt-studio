@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>false</SelfContained>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <SatelliteResourceLanguages>de;de-DE;en;en-US;en-GB</SatelliteResourceLanguages>
+    <RestorePackagesPath>$(MSBuildProjectDirectory)/.packages</RestorePackagesPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);.packages/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
+  </ItemGroup>
+  <Target Name="KeepGermanAndEnglishMui"
+          BeforeTargets="AssignTargetPaths"
+          DependsOnTargets="AddMicrosoftWindowsAppSDKPayloadFilesFromMsix;AddMicrosoftWindowsAppSDKPayloadFilesFromComponents">
+    <ItemGroup>
+      <None Remove="@(None)"
+            Condition="'%(None.Extension)' == '.mui' and '%(None.Link)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(None.Link)', '(?i)^(de|en)(-|[\\/])'))" />
+    </ItemGroup>
+  </Target>
+</Project>
