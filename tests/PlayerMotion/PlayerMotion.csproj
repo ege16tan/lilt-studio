@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../prototypes/winui/HomeLayout.cs" />
     <Compile Include="../../prototypes/winui/LyricTimeline.cs" />
     <Compile Include="../../prototypes/winui/LyricTiming.cs" />
     <Compile Include="../../prototypes/winui/LyricMotion.cs" />

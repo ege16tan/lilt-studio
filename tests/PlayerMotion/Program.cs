@@ -58,3 +58,28 @@ Check(!LyricMotion.ShouldFollow(1, 2, double.NaN, 3, true), "Jump to an explicit
 Check(!LyricMotion.ShouldFollow(2, 1, 3.05, 2.95, true), "Small backwards jumps must snap");
 Check(!LyricMotion.ShouldFollow(1, 2, 1.25, 3.01, true), "Long forward jumps must snap");
 Console.WriteLine($"{checks} lyric motion checks passed.");
+
+int lyricChecks = checks;
+var desktop = HomeLayout.For(1264, 780);
+Check(desktop.Sidebar >= 300 && !desktop.Stacked, "Desktop shows recent tracks alongside both actions");
+Check(desktop.Diameter > 500 && desktop.DiscLeft < 0, "A large sleeve crop anchors the desktop");
+foreach (double width in new[] { 320, 480, 640, 760, 960, 980, 1024, 1264, 1920, 2560 })
+{
+    var layout = HomeLayout.For(width, 720);
+    Check(layout.DiscLeft + layout.Diameter <= layout.ArtWidth + 0.1, "The vinyl stays outside the controls");
+    Check(layout.DiscLeft + layout.Diameter * 0.32 >= 0, "Keep the printed label in view");
+    Check(layout.Stacked || width - layout.Sidebar - layout.ArtWidth >= 360, "Allow space for German actions");
+}
+Check(HomeLayout.For(380, 660) is { Stacked: true, Sidebar: 0 }, "Stack artwork, actions and history on a phone-sized window");
+Check(HomeLayout.For(890, 500).Sidebar == 0, "Do not squeeze recent tracks into a narrow column");
+Check(HomeLayout.For(1024, 450).Diameter <= 450, "Avoid clipping the record vertically");
+var ultrawide = HomeLayout.For(2400, 500);
+Check(ultrawide.DiscLeft >= 180, "Keep the vinyl near the actions when a short window limits the diameter");
+Check(HomeLayout.For(2560, 1360).DiscLeft < 0, "Keep the edge crop at full desktop size");
+Check(HomeLayout.HistoryHeight(328, 108) >= 222, "Keep a row below the heading in very short windows");
+Check(double.IsNaN(HomeLayout.HistoryHeight(0, 108)), "Let stacked history grow inside the page scroller");
+Check(HomeLayout.ShouldSpin(true, true, true), "Animate the visible home screen");
+Check(!HomeLayout.ShouldSpin(false, true, true), "Stop when Windows motion is off");
+Check(!HomeLayout.ShouldSpin(true, false, true), "Pause while the studio or player is open");
+Check(!HomeLayout.ShouldSpin(true, true, false), "Pause when the window is inactive");
+Console.WriteLine($"{checks - lyricChecks} home screen checks passed.");
