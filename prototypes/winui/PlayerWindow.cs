@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Media.Core;
@@ -20,196 +20,90 @@ namespace Lilt.MotionPrototype;
 
 public sealed class PlayerWindow : Window
 {
+    private sealed record RecentSong(string Path, string Title, string Artist);
+
     private readonly MediaPlayer player = new();
     private readonly Grid root = new()
     {
-        RequestedTheme = ElementTheme.Light,
-        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255)),
+        Background = StudioTheme.Paper,
     };
-    private readonly Button select = new() { Content = "Song auswählen …" };
-    private readonly Button play = new() { Width = 56, Height = 48, CornerRadius = new CornerRadius(24) };
+    private readonly Grid homePanel = new();
+    private readonly Grid playerPanel = new() { Visibility = Visibility.Collapsed };
+    private readonly StackPanel recentList = new() { Spacing = 8 };
+    private readonly List<RecentSong> recent = [];
+    private readonly Button select = new();
+    private readonly Button welcomeEditor = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly Button play = new() { Width = 64, Height = 64, CornerRadius = new CornerRadius(32) };
     private readonly SymbolIcon icon = new(Symbol.Play);
     private readonly TextBlock title = new() { FontSize = 30, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
     private readonly TextBlock artist = new() { FontSize = 17, Opacity = 0.72, TextAlignment = TextAlignment.Center };
-    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
-    private readonly TextBlock time = new() { HorizontalAlignment = HorizontalAlignment.Center };
-    private readonly Image cover = new() { Stretch = Stretch.Uniform };
-    private readonly Slider seek = new() { Minimum = 0, Maximum = 1, StepFrequency = 0.1, IsEnabled = false };
-    private readonly StackPanel songView = new() { Spacing = 10, Visibility = Visibility.Collapsed };
+    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Opacity = 0.7 };
+    private readonly TextBlock elapsedText = new() { FontFamily = new FontFamily("Consolas"), FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock totalText = new() { FontFamily = new FontFamily("Consolas"), FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.6 };
+    private readonly WaveformSeek waveform = new();
+    private readonly Image cover = new() { Stretch = Stretch.UniformToFill };
+    private readonly RecordArtwork record = new();
+    private readonly Border art = new() { Width = 300, Height = 300, CornerRadius = new CornerRadius(24), Background = StudioTheme.Selected };
     private readonly StackPanel lyrics = new() { Spacing = 8 };
     private readonly ScrollViewer lyricScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    private readonly Border lyricEdges = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+    private readonly TextBlock lyricFile = new()
+    {
+        Text = "Lyrics", FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        Foreground = StudioTheme.Ink, TextTrimming = TextTrimming.CharacterEllipsis,
+    };
+    private readonly TextBlock lyricFormat = new()
+    {
+        Text = "lrc / sync lrc / elrc / lilt", FontSize = 12, Foreground = StudioTheme.Muted,
+    };
     private List<LyricLine> lyricLines = [];
-    private readonly List<TextBlock> lyricBlocks = [];
-    private readonly List<Border> lyricRows = [];
+    private bool HasCues => lyricLines.Count > 0 && lyricLines[^1].Start.HasValue;
+    private readonly List<LyricRow> lyricRows = [];
     private FontFamily lyricFont = new("Segoe UI Variable");
-    private readonly SolidColorBrush lyricHighlight = new(Windows.UI.Color.FromArgb(255, 28, 28, 28));
-    private readonly SolidColorBrush lyricWhite = new(Windows.UI.Color.FromArgb(255, 255, 255, 255));
+    private readonly Grid host = new();
+    private readonly Button studioButton = new() { Content = "Studio" };
+    private readonly Button animateButton = new() { Content = "Animation" };
+    private readonly Button changeSongButton = new() { Content = "Song wechseln …" };
+    private TimingStudioView? timingView;
+    private bool resumeAfterTiming;
+    private bool mediaCommandsEnabled;
     private int activeLine = -1;
-    private int activeWord = -1;
-    private readonly TextBlock lyricsStatus = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly Grid lyricsPane = new() { Visibility = Visibility.Collapsed, RowSpacing = 12 };
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(40) };
+    private bool rendering;
+    private double lastPosition = double.NaN;
+    private bool wasPlaying;
+    private readonly TextBlock lyricsStatus = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.65, FontSize = 12 };
+    private readonly Grid lyricsPane = new() { RowSpacing = 10 };
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(80) };
     private MediaSource? source;
     private string? songPath;
     private string lyricText = "";
-    private Window? studio;
+    private AnimationStudioWindow? animationStudio;
     private string? decoded;
-    private bool updating;
     private bool closed;
+
+    private static string RecentFile => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LILT", "recent.json");
 
     public PlayerWindow()
     {
         Title = "LILT Studio";
-        Content = root;
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var lyricsColumn = new ColumnDefinition { Width = new GridLength(0) };
-        root.ColumnDefinitions.Add(lyricsColumn);
-        var body = new StackPanel
-        {
-            MaxWidth = 440, Padding = new Thickness(24), Spacing = 12,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        root.Children.Add(new ScrollViewer { Content = body });
-        select.HorizontalAlignment = HorizontalAlignment.Center;
-        select.Click += async (_, _) => await PickSong();
-        body.Children.Add(select);
-        body.Children.Add(songView);
-        body.Children.Add(status);
+        StudioTheme.Apply(host);
+        host.Background = StudioTheme.Paper;
+        host.Children.Add(root);
+        Content = host;
+        try { AppWindow.Resize(new Windows.Graphics.SizeInt32(1280, 820)); }
+        catch (Exception) { }
+        LoadRecent();
+        BuildHome();
+        BuildPlayer();
+        root.Children.Add(homePanel);
+        root.Children.Add(playerPanel);
+        ApplyStage();
 
-        var art = new Grid { Width = 210, Height = 210, CornerRadius = new CornerRadius(8) };
-        art.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 235, 235, 235));
-        art.Children.Add(new SymbolIcon(Symbol.MusicInfo));
-        art.Children.Add(cover);
-        songView.Children.Add(art);
-        title.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0, 0, 0));
-        artist.Foreground = title.Foreground;
-        songView.Children.Add(title);
-        songView.Children.Add(artist);
-        AutomationProperties.SetName(seek, "Wiedergabeposition");
-        seek.ValueChanged += (_, e) =>
+        select.RegisterPropertyChangedCallback(Control.IsEnabledProperty, (_, _) =>
         {
-            if (!updating && source is not null && player.PlaybackSession.CanSeek)
-                player.PlaybackSession.Position = TimeSpan.FromSeconds(e.NewValue);
-        };
-        songView.Children.Add(seek);
-        songView.Children.Add(time);
-        var controls = new StackPanel
-        {
-            Spacing = 10, Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Center,
-        };
-        songView.Children.Add(controls);
-        var back = new Button { Content = new SymbolIcon(Symbol.Previous) };
-        AutomationProperties.SetName(back, "Zum Anfang");
-        ToolTipService.SetToolTip(back, "Zum Anfang");
-        back.Click += (_, _) =>
-        {
-            if (player.PlaybackSession.CanSeek) player.PlaybackSession.Position = TimeSpan.Zero;
-        };
-        controls.Children.Add(back);
-        play.Content = icon;
-        play.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 24, 24, 24));
-        play.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255));
-        play.Click += (_, _) =>
-        {
-            if (player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing) player.Pause();
-            else player.Play();
-            RefreshControls();
-        };
-        controls.Children.Add(play);
-        var stop = new Button { Content = new SymbolIcon(Symbol.Stop) };
-        AutomationProperties.SetName(stop, "Stopp");
-        ToolTipService.SetToolTip(stop, "Stopp");
-        stop.Click += (_, _) =>
-        {
-            player.Pause();
-            if (player.PlaybackSession.CanSeek) player.PlaybackSession.Position = TimeSpan.Zero;
-            RefreshControls();
-        };
-        controls.Children.Add(stop);
-        var divider = new Border
-        {
-            BorderThickness = new Thickness(1, 0, 0, 0),
-            BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 220, 220, 220)),
-            Child = lyricsPane,
-        };
-        Grid.SetColumn(divider, 1);
-        root.Children.Add(divider);
-        lyricsPane.Padding = new Thickness(20, 24, 20, 24);
-        lyricsPane.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        lyricsPane.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        lyricsPane.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        lyricsPane.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var lyricHeader = new Grid { ColumnSpacing = 10 };
-        lyricHeader.ColumnDefinitions.Add(new ColumnDefinition());
-        lyricHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        lyricHeader.Children.Add(new TextBlock
-        {
-            Text = "Lyrics", FontSize = 24, Foreground = title.Foreground,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        var fontPicker = new ComboBox
-        {
-            ItemsSource = new[] { "Segoe UI Variable", "Bahnschrift", "Georgia", "Consolas", "Arial" },
-            SelectedIndex = 0,
-        };
-        AutomationProperties.SetName(fontPicker, "Schrift für Lyrics");
-        ToolTipService.SetToolTip(fontPicker, "Schrift für Lyrics");
-        fontPicker.SelectionChanged += (_, _) =>
-        {
-            if (fontPicker.SelectedItem is not string family) return;
-            lyricFont = new FontFamily(family);
-            foreach (var block in lyricBlocks) block.FontFamily = lyricFont;
-        };
-        Grid.SetColumn(fontPicker, 1);
-        lyricHeader.Children.Add(fontPicker);
-        lyricsPane.Children.Add(lyricHeader);
-        Grid.SetRow(lyricsStatus, 1);
-        lyricsPane.Children.Add(lyricsStatus);
-        Grid.SetRow(lyricScroll, 2);
-        lyricScroll.Content = lyrics;
-        lyricsPane.Children.Add(lyricScroll);
-        var lyricActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        Grid.SetRow(lyricActions, 3);
-        lyricsPane.Children.Add(lyricActions);
-        var openLyrics = new Button { Content = "Datei öffnen …" };
-        openLyrics.Click += async (_, _) => await AddLyrics(false);
-        lyricActions.Children.Add(openLyrics);
-        var pasteLyrics = new Button { Content = "Text einfügen" };
-        pasteLyrics.Click += async (_, _) => await AddLyrics(true);
-        lyricActions.Children.Add(pasteLyrics);
-        var studioButton = new Button { Content = "Timing-Studio" };
-        studioButton.Click += (_, _) =>
-        {
-            if (studio is not null) { studio.Activate(); return; }
-            if (!select.IsEnabled || songPath is null) return;
-            var window = new TimingStudioWindow(lyricText, songPath, player);
-            window.LyricsApplied += text => SetLyrics(text, "Aus dem Timing-Studio");
-            OpenStudio(window);
-        };
-        var animate = new Button { Content = "Animation" };
-        animate.Click += (_, _) =>
-        {
-            if (studio is not null) { studio.Activate(); return; }
-            if (!select.IsEnabled || songPath is null) return;
-            if (!lyricLines.Exists(line => line.Start.HasValue))
-            {
-                lyricsStatus.Text = "Setze zuerst Zeilenzeiten im Timing-Studio.";
-                return;
-            }
-            OpenStudio(new AnimationStudioWindow(lyricText, player));
-        };
-        var studioActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        studioActions.Children.Add(studioButton);
-        studioActions.Children.Add(animate);
-        lyricsPane.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Grid.SetRow(studioActions, 4);
-        lyricsPane.Children.Add(studioActions);
-        songView.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) =>
-        {
-            bool visible = songView.Visibility == Visibility.Visible;
-            lyricsPane.Visibility = songView.Visibility;
-            lyricsColumn.Width = visible ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+            studioButton.IsEnabled = welcomeEditor.IsEnabled = changeSongButton.IsEnabled = animateButton.IsEnabled =
+                select.IsEnabled || animationStudio is not null;
         });
         player.MediaFailed += (_, _) => DispatcherQueue.TryEnqueue(() =>
         {
@@ -219,22 +113,455 @@ public sealed class PlayerWindow : Window
         Closed += (_, _) =>
         {
             closed = true;
-            studio?.Close();
+            SetRendering(false);
+            animationStudio?.Close();
+            DiscardTimingEditor();
             timer.Stop();
             player.Dispose();
             source?.Dispose();
             DeleteTemporary(decoded);
         };
+        RefreshRecent();
     }
 
-    private void OpenStudio(Window window)
+    private static void StyleCard(Button button, string heading, string hint, string glyph)
+    {
+        var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock
+        {
+            Text = heading, FontSize = 22, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = StudioTheme.Ink,
+        });
+        text.Children.Add(new TextBlock { Text = hint, FontSize = 13, Foreground = StudioTheme.Muted, TextWrapping = TextWrapping.Wrap });
+        var content = new Grid { ColumnSpacing = 18, Padding = new Thickness(4, 0, 0, 0) };
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        content.ColumnDefinitions.Add(new ColumnDefinition());
+        var mark = new Border
+        {
+            Width = 46, Height = 46, CornerRadius = new CornerRadius(23), Background = StudioTheme.Ink,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new FontIcon { Glyph = glyph, FontSize = 18, Foreground = StudioTheme.Paper },
+        };
+        content.Children.Add(mark);
+        Grid.SetColumn(text, 1);
+        content.Children.Add(text);
+        button.Content = content;
+        button.HorizontalAlignment = HorizontalAlignment.Stretch;
+        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        button.MinHeight = 96;
+        button.Padding = new Thickness(22, 14, 22, 14);
+        button.CornerRadius = new CornerRadius(18);
+        button.Background = StudioTheme.Paper;
+        button.Foreground = StudioTheme.Ink;
+        button.BorderBrush = StudioTheme.Ink;
+        button.BorderThickness = new Thickness(2);
+        button.Resources["ButtonBackgroundPointerOver"] = StudioTheme.Selected;
+        button.Resources["ButtonBackgroundPressed"] = StudioTheme.Selected;
+        button.Resources["ButtonBorderBrushPointerOver"] = StudioTheme.Ink;
+        button.Resources["ButtonBorderBrushPressed"] = StudioTheme.Ink;
+        button.Resources["ButtonForegroundPointerOver"] = StudioTheme.Ink;
+        button.Resources["ButtonForegroundPressed"] = StudioTheme.Ink;
+        mark.CenterPoint = new(23, 23, 0);
+        button.PointerEntered += (_, _) =>
+        {
+            if (!PlayerMotion.Enabled) return;
+            mark.ScaleTransition ??= new Vector3Transition { Duration = TimeSpan.FromMilliseconds(160) };
+            mark.Scale = new(1.12f, 1.12f, 1);
+        };
+        button.PointerExited += (_, _) => mark.Scale = System.Numerics.Vector3.One;
+    }
+
+    private void BuildHome()
+    {
+        homePanel.ColumnDefinitions.Add(new ColumnDefinition());
+        homePanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(320) });
+
+        // Continue the sketched loops at the edge, behind the actions.
+        var loops = new Canvas { IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Bottom };
+        var outer = PlayerMotion.Ring(212, 130, -30, 180);
+        var inner = PlayerMotion.Ring(174, 96, -30, 255);
+        Canvas.SetLeft(outer, -46);
+        Canvas.SetTop(outer, -153);
+        Canvas.SetLeft(inner, -27);
+        Canvas.SetTop(inner, -136);
+        loops.Children.Add(outer);
+        loops.Children.Add(inner);
+        loops.Visibility = Visibility.Collapsed;
+        homePanel.SizeChanged += (_, e) => loops.Visibility =
+            e.NewSize.Width >= 1180 && e.NewSize.Height >= 680 ? Visibility.Visible : Visibility.Collapsed;
+        homePanel.Children.Add(loops);
+
+        var main = new Grid { Padding = new Thickness(48, 40, 48, 36), RowSpacing = 16 };
+        main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var brand = new Grid();
+        brand.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        brand.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        brand.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var leftMark = new Grid { Width = 96, Height = 76, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        var leftRing = PlayerMotion.Ring(80, 54, -16, 0);
+        leftRing.HorizontalAlignment = HorizontalAlignment.Left;
+        leftRing.VerticalAlignment = VerticalAlignment.Top;
+        leftMark.Children.Add(leftRing);
+        var smallRing = PlayerMotion.Ring(30, 30, -95, 155);
+        smallRing.HorizontalAlignment = HorizontalAlignment.Left;
+        smallRing.VerticalAlignment = VerticalAlignment.Bottom;
+        smallRing.Margin = new Thickness(6, 0, 0, 0);
+        leftMark.Children.Add(smallRing);
+        brand.Children.Add(leftMark);
+        var wordmark = new StackPanel { Spacing = 0, HorizontalAlignment = HorizontalAlignment.Center };
+        wordmark.Children.Add(new TextBlock
+        {
+            Text = "LILT", FontSize = 92, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            FontFamily = new FontFamily("Segoe UI Variable Display"), Foreground = StudioTheme.Ink,
+            HorizontalAlignment = HorizontalAlignment.Center, LineHeight = 96,
+        });
+        wordmark.Children.Add(new TextBlock
+        {
+            Text = "STUDIO", FontSize = 12, CharacterSpacing = 600, Foreground = StudioTheme.Muted,
+            HorizontalAlignment = HorizontalAlignment.Center,
+        });
+        Grid.SetColumn(wordmark, 1);
+        brand.Children.Add(wordmark);
+        wordmark.Loaded += (_, _) => PlayerMotion.Enter(wordmark, 0, 15, 575);
+        var rightMark = PlayerMotion.Ring(64, 64, 155, 215);
+        rightMark.HorizontalAlignment = HorizontalAlignment.Right;
+        rightMark.VerticalAlignment = VerticalAlignment.Top;
+        rightMark.Margin = new Thickness(0, 8, 12, 0);
+        Grid.SetColumn(rightMark, 2);
+        brand.Children.Add(rightMark);
+        main.Children.Add(brand);
+
+        var cards = new StackPanel
+        {
+            MaxWidth = 560, Spacing = 20, VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        StyleCard(select, "Song auswählen", "MP3, M4A, FLAC, WAV oder Opus aus deiner Bibliothek öffnen", "\uE8D6");
+        select.Click += async (_, _) => await PickSong();
+        cards.Children.Add(select);
+        StyleCard(welcomeEditor, "Lyrics bearbeiten", "Zeilen, Timing und Animationen für den Song setzen", "\uE70F");
+        welcomeEditor.Click += (_, _) => ShowTimingEditor();
+        cards.Children.Add(welcomeEditor);
+        Grid.SetRow(cards, 1);
+        main.Children.Add(cards);
+
+        Grid.SetRow(status, 2);
+        main.Children.Add(status);
+        homePanel.Children.Add(main);
+
+        var sidebar = new Border
+        {
+            BorderBrush = StudioTheme.LineBrush, BorderThickness = new Thickness(1, 0, 0, 0),
+            Padding = new Thickness(24, 36, 24, 24),
+        };
+        var sidePanel = new StackPanel { Spacing = 16 };
+        sidePanel.Children.Add(new TextBlock
+        {
+            Text = "Zuletzt geöffnet", FontSize = 22, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = StudioTheme.Ink, TextWrapping = TextWrapping.Wrap,
+        });
+        sidePanel.Children.Add(new ScrollViewer { Content = recentList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        sidebar.Child = sidePanel;
+        Grid.SetColumn(sidebar, 1);
+        homePanel.Children.Add(sidebar);
+        status.Text = "Wähle einen Song aus oder bearbeite Lyrics.";
+    }
+
+    private void BuildPlayer()
+    {
+        playerPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        playerPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.08, GridUnitType.Star) });
+        playerPanel.ColumnSpacing = 28;
+
+        var left = new Grid { Padding = new Thickness(40, 32, 8, 28), RowSpacing = 12 };
+        left.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        left.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var stage = new StackPanel
+        {
+            MaxWidth = 440, Spacing = 12, VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        art.HorizontalAlignment = HorizontalAlignment.Center;
+        art.CenterPoint = new(150, 150, 0);
+        var artLayer = new Grid();
+        artLayer.Children.Add(record);
+        artLayer.Children.Add(cover);
+        art.Child = artLayer;
+        stage.Children.Add(art);
+        title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        title.Foreground = StudioTheme.Ink;
+        artist.Foreground = StudioTheme.Ink;
+        title.Margin = new Thickness(0, 6, 0, 0);
+        stage.Children.Add(title);
+        stage.Children.Add(artist);
+
+        var seekRow = new Grid { ColumnSpacing = 12, Margin = new Thickness(0, 8, 0, 0) };
+        seekRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        seekRow.ColumnDefinitions.Add(new ColumnDefinition());
+        seekRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        seekRow.Children.Add(elapsedText);
+        Grid.SetColumn(waveform, 1);
+        seekRow.Children.Add(waveform);
+        Grid.SetColumn(totalText, 2);
+        seekRow.Children.Add(totalText);
+        stage.Children.Add(seekRow);
+        waveform.SeekRequested += fraction =>
+        {
+            if (source is null || !player.PlaybackSession.CanSeek) return;
+            SeekTo(fraction * player.PlaybackSession.NaturalDuration.TotalSeconds);
+        };
+
+        var controls = new StackPanel
+        {
+            Spacing = 28, Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0),
+        };
+        var back = new Button
+        {
+            Content = new SymbolIcon(Symbol.Previous), Width = 48, Height = 48, CornerRadius = new CornerRadius(24),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0),
+        };
+        AutomationProperties.SetName(back, "Zum Anfang");
+        ToolTipService.SetToolTip(back, "Zum Anfang");
+        back.Click += (_, _) =>
+        {
+            if (player.PlaybackSession.CanSeek) SeekTo(0);
+        };
+        controls.Children.Add(back);
+        play.Content = icon;
+        StudioTheme.Primary(play);
+        play.CornerRadius = new CornerRadius(32);
+        play.Click += (_, _) =>
+        {
+            PlayerMotion.Press(play);
+            if (player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing) player.Pause();
+            else player.Play();
+            RefreshControls();
+        };
+        controls.Children.Add(play);
+        var next = new Button
+        {
+            Content = new SymbolIcon(Symbol.Next), Width = 48, Height = 48, CornerRadius = new CornerRadius(24),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0),
+        };
+        AutomationProperties.SetName(next, "Nächste Zeile");
+        ToolTipService.SetToolTip(next, "Nächste Zeile");
+        next.Click += (_, _) =>
+        {
+            if (lyricLines.Count == 0 || !player.PlaybackSession.CanSeek) return;
+            double now = player.PlaybackSession.Position.TotalSeconds;
+            var upcoming = lyricLines.FirstOrDefault(line => line.Start is double start && start > now + 0.05);
+            if (upcoming?.Start is double target)
+                SeekTo(target);
+        };
+        controls.Children.Add(next);
+        stage.Children.Add(controls);
+        Grid.SetRow(stage, 0);
+        left.Children.Add(stage);
+
+        var bottom = new Grid { ColumnSpacing = 10 };
+        bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bottom.ColumnDefinitions.Add(new ColumnDefinition());
+        bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        studioButton.CornerRadius = new CornerRadius(12);
+        studioButton.MinHeight = 46;
+        studioButton.Padding = new Thickness(26, 8, 26, 8);
+        studioButton.FontSize = 16;
+        studioButton.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        studioButton.Background = StudioTheme.Paper;
+        studioButton.Foreground = StudioTheme.Ink;
+        studioButton.BorderBrush = StudioTheme.Ink;
+        studioButton.BorderThickness = new Thickness(2);
+        studioButton.Resources["ButtonBackgroundPointerOver"] = StudioTheme.Selected;
+        studioButton.Resources["ButtonBackgroundPressed"] = StudioTheme.Selected;
+        studioButton.Resources["ButtonForegroundPointerOver"] = StudioTheme.Ink;
+        studioButton.Resources["ButtonForegroundPressed"] = StudioTheme.Ink;
+        studioButton.Click += (_, _) => ShowTimingEditor();
+        bottom.Children.Add(studioButton);
+        animateButton.CornerRadius = new CornerRadius(12);
+        animateButton.MinHeight = 46;
+        animateButton.Padding = new Thickness(20, 8, 20, 8);
+        animateButton.Background = StudioTheme.Paper;
+        animateButton.Foreground = StudioTheme.Ink;
+        animateButton.BorderBrush = StudioTheme.LineBrush;
+        animateButton.BorderThickness = new Thickness(1);
+        animateButton.Click += (_, _) =>
+        {
+            if (animationStudio is not null) { animationStudio.Activate(); return; }
+            if (!select.IsEnabled || songPath is null) return;
+            if (!lyricLines.Exists(line => line.Start.HasValue))
+            {
+                lyricsStatus.Text = "Setze zuerst Zeilenzeiten im Studio.";
+                return;
+            }
+            OpenAnimationStudio(new AnimationStudioWindow(lyricText, player));
+        };
+        Grid.SetColumn(animateButton, 1);
+        bottom.Children.Add(animateButton);
+        changeSongButton.CornerRadius = new CornerRadius(12);
+        changeSongButton.MinHeight = 46;
+        changeSongButton.Padding = new Thickness(14, 8, 14, 8);
+        changeSongButton.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        changeSongButton.BorderThickness = new Thickness(0);
+        changeSongButton.Foreground = StudioTheme.Muted;
+        changeSongButton.Click += async (_, _) => await PickSong();
+        Grid.SetColumn(changeSongButton, 3);
+        bottom.Children.Add(changeSongButton);
+        Grid.SetRow(bottom, 1);
+        left.Children.Add(bottom);
+        playerPanel.Children.Add(left);
+
+        var lyricCard = new Border
+        {
+            Margin = new Thickness(0, 28, 36, 28), CornerRadius = new CornerRadius(20),
+            Background = StudioTheme.Surface, BorderBrush = StudioTheme.LineBrush, BorderThickness = new Thickness(1),
+            Padding = new Thickness(24, 22, 24, 20),
+            Child = lyricsPane,
+        };
+        Grid.SetColumn(lyricCard, 1);
+        playerPanel.Children.Add(lyricCard);
+        lyricsPane.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        lyricsPane.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        lyricsPane.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        lyricsPane.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var lyricHeader = new Grid { ColumnSpacing = 10 };
+        lyricHeader.ColumnDefinitions.Add(new ColumnDefinition());
+        lyricHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var headerText = new StackPanel { Spacing = 2 };
+        headerText.Children.Add(lyricFile);
+        headerText.Children.Add(lyricFormat);
+        lyricHeader.Children.Add(headerText);
+        var fontPicker = new ComboBox
+        {
+            ItemsSource = new[] { "Segoe UI Variable", "Bahnschrift", "Georgia", "Consolas", "Arial" },
+            SelectedIndex = 0, CornerRadius = new CornerRadius(14), VerticalAlignment = VerticalAlignment.Top,
+        };
+        AutomationProperties.SetName(fontPicker, "Schrift für Lyrics");
+        ToolTipService.SetToolTip(fontPicker, "Schrift für Lyrics");
+        fontPicker.SelectionChanged += (_, _) =>
+        {
+            if (fontPicker.SelectedItem is not string family) return;
+            lyricFont = new FontFamily(family);
+            foreach (var row in lyricRows) row.SetFont(lyricFont);
+        };
+        Grid.SetColumn(fontPicker, 1);
+        lyricHeader.Children.Add(fontPicker);
+        lyricsPane.Children.Add(lyricHeader);
+        Grid.SetRow(lyricsStatus, 1);
+        lyricsPane.Children.Add(lyricsStatus);
+        Grid.SetRow(lyricScroll, 2);
+        lyricScroll.Content = lyrics;
+        lyricScroll.SizeChanged += (_, _) => PositionLyrics();
+        lyrics.SizeChanged += (_, _) => ScrollToLine(activeLine, false);
+        lyricScroll.Margin = new Thickness(0, 8, 0, 8);
+        lyricsPane.Children.Add(lyricScroll);
+        var surface = StudioTheme.Surface.Color;
+        var transparent = Windows.UI.Color.FromArgb(0, surface.R, surface.G, surface.B);
+        lyricEdges.Background = new LinearGradientBrush
+        {
+            StartPoint = new(0, 0), EndPoint = new(0, 1),
+            GradientStops =
+            {
+                new GradientStop { Offset = 0, Color = surface },
+                new GradientStop { Offset = 0.085, Color = transparent },
+                new GradientStop { Offset = 0.915, Color = transparent },
+                new GradientStop { Offset = 1, Color = surface },
+            },
+        };
+        lyricEdges.Margin = lyricScroll.Margin;
+        Grid.SetRow(lyricEdges, 2);
+        lyricsPane.Children.Add(lyricEdges);
+        var lyricActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        Grid.SetRow(lyricActions, 3);
+        var openLyrics = new Button { Content = "Datei öffnen …", CornerRadius = new CornerRadius(14) };
+        openLyrics.Click += async (_, _) => await AddLyrics(false);
+        lyricActions.Children.Add(openLyrics);
+        var pasteLyrics = new Button { Content = "Text einfügen", CornerRadius = new CornerRadius(14) };
+        pasteLyrics.Click += async (_, _) => await AddLyrics(true);
+        lyricActions.Children.Add(pasteLyrics);
+        lyricsPane.Children.Add(lyricActions);
+    }
+
+    private void ApplyStage()
+    {
+        bool showPlayer = songPath is not null;
+        homePanel.Visibility = showPlayer ? Visibility.Collapsed : Visibility.Visible;
+        playerPanel.Visibility = showPlayer ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ShowTimingEditor()
+    {
+        if (closed || !select.IsEnabled || root.Visibility != Visibility.Visible) return;
+        try
+        {
+            if (timingView is null)
+            {
+                timingView = new TimingStudioView(this);
+                timingView.BackRequested += ShowPlayer;
+                timingView.LyricsApplied += text => SetLyrics(text, "Aus dem Timing-Studio");
+                host.Children.Add(timingView);
+            }
+            if (songPath is not null)
+                timingView.AttachSong(songPath, decoded ?? songPath, title.Text, lyricText);
+        }
+        catch (Exception error)
+        {
+            (source is null ? status : lyricsStatus).Text = $"Editor konnte nicht geöffnet werden: {error.Message}";
+            return;
+        }
+        resumeAfterTiming = player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing;
+        if (source is not null)
+        {
+            mediaCommandsEnabled = player.CommandManager.IsEnabled;
+            player.CommandManager.IsEnabled = false;
+            player.Pause();
+        }
+        timer.Stop();
+        SetRendering(false);
+        root.Visibility = Visibility.Collapsed;
+        timingView.ShowEditor();
+        PlayerMotion.Enter(timingView, 34);
+    }
+
+    private void ShowPlayer()
+    {
+        if (closed || timingView is null || root.Visibility == Visibility.Visible) return;
+        timingView.HideEditor();
+        root.Visibility = Visibility.Visible;
+        PlayerMotion.Enter(root, -28);
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (!closed && root.Visibility == Visibility.Visible)
+                (source is null ? welcomeEditor : studioButton).Focus(FocusState.Programmatic);
+        });
+        if (source is null) return;
+        player.CommandManager.IsEnabled = mediaCommandsEnabled;
+        if (resumeAfterTiming) player.Play();
+        RefreshControls();
+        timer.Start();
+        lyricScroll.UpdateLayout();
+        ScrollToLine(activeLine, false);
+    }
+
+    private void DiscardTimingEditor()
+    {
+        if (timingView is null) return;
+        timingView.Dispose();
+        host.Children.Remove(timingView);
+        timingView = null;
+    }
+
+    private void OpenAnimationStudio(AnimationStudioWindow window)
     {
         player.Pause();
-        studio = window;
+        animationStudio = window;
         select.IsEnabled = false;
         window.Closed += (_, _) =>
         {
-            studio = null;
+            animationStudio = null;
             if (!closed) select.IsEnabled = true;
         };
         window.Activate();
@@ -242,8 +569,8 @@ public sealed class PlayerWindow : Window
 
     private async Task PickSong()
     {
+        if (closed || !select.IsEnabled) return;
         select.IsEnabled = false;
-        string? pending = null;
         try
         {
             var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.MusicLibrary };
@@ -252,31 +579,57 @@ public sealed class PlayerWindow : Window
                 picker.FileTypeFilter.Add(extension);
             var file = await picker.PickSingleFileAsync();
             if (file is null || closed) return;
+            await LoadSong(file.Path, file.Name);
+        }
+        catch (Exception error) { if (!closed) status.Text = error.Message; }
+        finally
+        {
+            if (!closed)
+            {
+                select.IsEnabled = true;
+                RefreshRecent();
+            }
+        }
+    }
+
+    private async Task LoadSong(string path, string name)
+    {
+        string? pending = null;
+        try
+        {
             status.Text = "Song wird geladen …";
             using var metadata = JsonDocument.Parse(await RunTool("ffprobe", "-v", "error", "-select_streams", "a:0",
-                "-show_entries", "stream=codec_name:format_tags", "-of", "json", "-i", file.Path));
+                "-show_entries", "stream=codec_name,bits_per_raw_sample:format_tags", "-of", "json", "-i", path));
             var audio = metadata.RootElement.GetProperty("streams");
             if (audio.GetArrayLength() == 0) throw new InvalidDataException("Die Datei enthält keine Audiospur.");
             var codec = audio[0].GetProperty("codec_name").GetString();
-            string path = file.Path;
-            if (codec is "opus" or "vorbis")
+            string mediaPath = path;
+            // Seeking in native FLAC can move the Windows playback clock past
+            // the end of the track. Use the same PCM clock in player and studio.
+            if (codec is "opus" or "vorbis" or "flac")
             {
+                string pcm = "pcm_s16le";
+                if (codec == "flac" && audio[0].TryGetProperty("bits_per_raw_sample", out var depth)
+                    && int.TryParse(depth.GetString(), out int bits))
+                    pcm = bits > 24 ? "pcm_s32le" : bits > 16 ? "pcm_s24le" : pcm;
                 pending = Temporary(".wav");
                 await RunTool("ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
-                    "-i", path, "-map", "0:a:0", "-vn", "-c:a", "pcm_s16le", pending);
-                path = pending;
+                    "-i", path, "-map", "0:a:0", "-vn", "-c:a", pcm, pending);
+                mediaPath = pending;
             }
             if (closed) return;
-            var next = MediaSource.CreateFromUri(new Uri(path));
+            var next = MediaSource.CreateFromUri(new Uri(mediaPath));
+            // A draft started without audio belongs to the first song selected.
+            if (source is not null) DiscardTimingEditor();
             player.Pause();
             player.Source = next;
             source?.Dispose();
             source = next;
-            songPath = file.Path;
+            songPath = path;
             DeleteTemporary(decoded);
             decoded = pending;
             pending = null;
-            title.Text = Path.GetFileNameWithoutExtension(file.Name);
+            title.Text = Path.GetFileNameWithoutExtension(name);
             artist.Text = "Unbekannter Künstler";
             string? embeddedLyrics = null;
             if (metadata.RootElement.GetProperty("format").TryGetProperty("tags", out var tags))
@@ -295,14 +648,19 @@ public sealed class PlayerWindow : Window
                 }
             }
             cover.Source = null;
-            songView.Visibility = Visibility.Visible;
-            select.Content = "Song wechseln …";
-            status.Text = "";
+            record.Visibility = Visibility.Visible;
+            record.Render(0);
+            lyricFile.Text = "Lyrics";
+            lyricsStatus.Text = "";
+            ApplyStage();
+            PlayerMotion.Enter(playerPanel, 28, 0, 380);
+            lastPosition = double.NaN;
             RefreshControls();
             timer.Start();
-            await Task.WhenAll(ReadCover(file.Path), FindLyrics(file.Path, embeddedLyrics));
+            await Task.WhenAll(ReadCover(path), FindLyrics(path, embeddedLyrics));
+            SaveRecent(new RecentSong(path, title.Text, artist.Text));
+            RefreshRecent();
         }
-        catch (Exception error) { if (!closed) status.Text = error.Message; }
         finally
         {
             DeleteTemporary(pending);
@@ -359,7 +717,9 @@ public sealed class PlayerWindow : Window
                 text = await File.ReadAllTextAsync(file.Path);
                 label = file.Name;
             }
-            if (!closed && !SetLyrics(text, label)) lyricsStatus.Text = "Kein lesbarer Liedtext vorhanden.";
+            if (closed) return;
+            if (!string.IsNullOrWhiteSpace(text) && SetLyrics(text, label)) DiscardTimingEditor();
+            else lyricsStatus.Text = "Kein lesbarer Liedtext vorhanden.";
         }
         catch (Exception error) { if (!closed) lyricsStatus.Text = error.Message; }
         finally
@@ -374,98 +734,116 @@ public sealed class PlayerWindow : Window
         if (text.Length != 0 && !parsed.Exists(line => line.Words.Exists(word => !string.IsNullOrWhiteSpace(word.Text))))
             return false;
         lyricLines = parsed;
+        lyricEdges.Visibility = HasCues ? Visibility.Visible : Visibility.Collapsed;
         lyricText = text;
+        lyricFile.Text = label;
         lyrics.Children.Clear();
-        lyricBlocks.Clear();
         lyricRows.Clear();
-        activeLine = activeWord = -1;
-        foreach (var line in lyricLines)
+        activeLine = -1;
+        for (int i = 0; i < parsed.Count; i++)
         {
-            var block = new TextBlock
-            {
-                FontFamily = lyricFont,
-                FontSize = 20, TextWrapping = TextWrapping.Wrap, Foreground = title.Foreground,
-            };
-            foreach (var word in line.Words) block.Inlines.Add(new Run { Text = word.Text });
-            lyricBlocks.Add(block);
-            var row = new Border
-            {
-                Child = block, Padding = new Thickness(12, 8, 12, 8),
-                CornerRadius = new CornerRadius(5),
-            };
+            double? next = i + 1 < parsed.Count ? parsed[i + 1].Start : null;
+            var row = new LyricRow(parsed[i], next, lyricFont);
             lyricRows.Add(row);
-            lyrics.Children.Add(row);
+            lyrics.Children.Add(row.Element);
         }
         lyricScroll.ChangeView(null, 0, null, true);
-        lyricsStatus.Text = parsed.Exists(line => line.Start.HasValue)
-            ? label
-            : parsed.Count > 0 ? $"{label} · Ohne Zeitmarken" : label;
+        lyricsStatus.Text = parsed.Count > 0 && !parsed.Exists(line => line.Start.HasValue)
+            ? "Ohne Zeitmarken" : "";
+        PositionLyrics();
+        lastPosition = double.NaN;
         UpdateLyrics(player.PlaybackSession.Position.TotalSeconds);
         return parsed.Count > 0;
     }
 
+    private void SeekTo(double position)
+    {
+        lastPosition = double.NaN;
+        player.PlaybackSession.Position = TimeSpan.FromSeconds(position);
+        UpdateLyrics(position);
+    }
+
     private void UpdateLyrics(double position)
     {
-        int line = -1;
-        for (int i = 0; i < lyricLines.Count; i++)
-        {
-            if (lyricLines[i].Start is not double start) continue;
-            if (start > position) break;
-            line = i;
-        }
-        int word = -1;
-        if (line >= 0)
-        {
-            var words = lyricLines[line].Words;
-            for (int i = 0; i < words.Count; i++)
-                if (words[i].Start is double start && start <= position &&
-                    (words[i].End is null || position < words[i].End)) word = i;
-        }
-        if (line == activeLine && word == activeWord) return;
-        if (activeLine >= 0 && activeWord >= 0)
-            ((Run)lyricBlocks[activeLine].Inlines[activeWord]).TextDecorations = Windows.UI.Text.TextDecorations.None;
+        if (!HasCues) return;
+        int line = LyricMotion.FindLine(lyricLines, position);
+        bool animate = PlayerMotion.Enabled;
         if (line != activeLine)
         {
-            if (activeLine >= 0)
-            {
-                lyricRows[activeLine].Background = null;
-                lyricBlocks[activeLine].Foreground = title.Foreground;
-                lyricBlocks[activeLine].FontWeight = Microsoft.UI.Text.FontWeights.Normal;
-            }
-            if (line >= 0)
-            {
-                var block = lyricBlocks[line];
-                var row = lyricRows[line];
-                row.Background = lyricHighlight;
-                block.Foreground = lyricWhite;
-                block.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
-                double top = row.TransformToVisual(lyrics).TransformPoint(new Windows.Foundation.Point()).Y;
-                lyricScroll.ChangeView(null, Math.Max(0, top - lyricScroll.ViewportHeight * 0.30), null, true);
-            }
+            // Only follow adjacent cues smoothly. Seeking must go straight to the target.
+            bool follow = animate && LyricMotion.ShouldFollow(activeLine, line, lastPosition, position, rendering);
+            if (activeLine >= 0) lyricRows[activeLine].SetActive(false, follow);
+            activeLine = line;
+            if (line >= 0) lyricRows[line].SetActive(true, follow);
+            if (line < 0) lyricScroll.ChangeView(null, 0, null, true);
+            else ScrollToLine(line, follow);
         }
-        if (line >= 0 && word >= 0)
-            ((Run)lyricBlocks[line].Inlines[word]).TextDecorations = Windows.UI.Text.TextDecorations.Underline;
-        activeLine = line;
-        activeWord = word;
+        if (line >= 0) lyricRows[line].Render(position, animate);
+        lastPosition = position;
+    }
+
+    private void PositionLyrics()
+    {
+        double height = lyricScroll.ActualHeight;
+        lyrics.Padding = HasCues ? new Thickness(0, height * 0.32, 0, height * 0.58) : new Thickness(0);
+        ScrollToLine(activeLine, false);
+    }
+
+    private void ScrollToLine(int index, bool smooth)
+    {
+        if (index < 0 || root.Visibility != Visibility.Visible || lyricScroll.ViewportHeight <= 0) return;
+        double top = lyricRows[index].Element.TransformToVisual(lyrics)
+            .TransformPoint(new Windows.Foundation.Point()).Y;
+        double target = Math.Clamp(top - lyricScroll.ViewportHeight * 0.32, 0, lyricScroll.ScrollableHeight);
+        lyricScroll.ChangeView(null, target, null, !smooth);
+    }
+
+    private void SetRendering(bool enabled)
+    {
+        if (rendering == enabled) return;
+        rendering = enabled;
+        if (enabled) CompositionTarget.Rendering += RenderFrame;
+        else CompositionTarget.Rendering -= RenderFrame;
+    }
+
+    private void RenderFrame(object? sender, object args)
+    {
+        if (!rendering || closed) return;
+        double position = player.PlaybackSession.Position.TotalSeconds;
+        if (record.Visibility == Visibility.Visible) record.Render(position);
+        UpdateLyrics(position);
     }
 
     private void RefreshControls()
     {
         var session = player.PlaybackSession;
         bool playing = session.PlaybackState == MediaPlaybackState.Playing;
-        icon.Symbol = playing ? Symbol.Pause : Symbol.Play;
-        AutomationProperties.SetName(play, playing ? "Pause" : "Abspielen");
-        updating = true;
-        seek.Maximum = Math.Max(1, session.NaturalDuration.TotalSeconds);
-        seek.IsEnabled = session.CanSeek;
-        seek.Value = session.Position.TotalSeconds;
-        updating = false;
-        time.Text = $"{FormatTime(session.Position)} / {FormatTime(session.NaturalDuration)}";
-        UpdateLyrics(session.Position.TotalSeconds);
+        if (playing != wasPlaying || elapsedText.Text.Length == 0)
+        {
+            art.ScaleTransition = PlayerMotion.Enabled
+                ? new Vector3Transition { Duration = TimeSpan.FromMilliseconds(340) } : null;
+            art.Scale = playing && PlayerMotion.Enabled ? new(1.035f, 1.035f, 1) : System.Numerics.Vector3.One;
+            icon.Symbol = playing ? Symbol.Pause : Symbol.Play;
+            AutomationProperties.SetName(play, playing ? "Pause" : "Abspielen");
+            wasPlaying = playing;
+        }
+        var position = session.Position;
+        var duration = session.NaturalDuration;
+        waveform.SetState(duration > TimeSpan.Zero ? position / duration : 0, session.CanSeek);
+        elapsedText.Text = FormatTime(position);
+        totalText.Text = FormatTime(duration);
+        bool showRecord = record.Visibility == Visibility.Visible;
+        bool animate = PlayerMotion.Enabled;
+        SetRendering(playing && (HasCues || showRecord) && animate && root.Visibility == Visibility.Visible);
+        if (!rendering)
+        {
+            if (showRecord) record.Render(animate ? position.TotalSeconds : 0);
+            UpdateLyrics(position.TotalSeconds);
+        }
     }
 
     private static string FormatTime(TimeSpan value) => $"{(int)value.TotalMinutes}:{value.Seconds:00}";
-    private static string Temporary(string extension) => Path.Combine(AppContext.BaseDirectory, $"lilt-{Guid.NewGuid():N}{extension}");
+    private static string Temporary(string extension) => Path.Combine(Path.GetTempPath(), $"lilt-{Guid.NewGuid():N}{extension}");
 
     private async Task ReadCover(string song)
     {
@@ -473,15 +851,117 @@ public sealed class PlayerWindow : Window
         try
         {
             await RunTool("ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
-                "-i", song, "-map", "0:v:0", "-frames:v", "1", "-vf", "scale=420:-1", path);
+                "-i", song, "-map", "0:v:0", "-frames:v", "1", "-vf", "scale=600:-1", path);
             if (closed) return;
             using var stream = File.OpenRead(path);
             var bitmap = new BitmapImage();
             await bitmap.SetSourceAsync(stream.AsRandomAccessStream());
-            if (!closed) cover.Source = bitmap;
+            if (!closed)
+            {
+                cover.Source = bitmap;
+                record.Visibility = Visibility.Collapsed;
+                PlayerMotion.Enter(cover, 0, 10, 360);
+            }
         }
         catch (Exception) when (!closed) { cover.Source = null; }
         finally { DeleteTemporary(path); }
+    }
+
+    private void LoadRecent()
+    {
+        try
+        {
+            if (!File.Exists(RecentFile)) return;
+            var items = JsonSerializer.Deserialize<List<RecentSong>>(File.ReadAllText(RecentFile));
+            if (items is null) return;
+            recent.Clear();
+            recent.AddRange(items.Where(item => !string.IsNullOrWhiteSpace(item.Path)).Take(8));
+        }
+        catch (Exception) { recent.Clear(); }
+    }
+
+    private void SaveRecent(RecentSong song)
+    {
+        recent.RemoveAll(item => string.Equals(item.Path, song.Path, StringComparison.OrdinalIgnoreCase));
+        recent.Insert(0, song);
+        if (recent.Count > 8) recent.RemoveRange(8, recent.Count - 8);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(RecentFile)!);
+            File.WriteAllText(RecentFile, JsonSerializer.Serialize(recent));
+        }
+        catch (Exception) { }
+    }
+
+    private void RefreshRecent()
+    {
+        recentList.Children.Clear();
+        var available = recent.Where(item => File.Exists(item.Path)).ToList();
+        if (available.Count == 0)
+        {
+            recentList.Children.Add(new TextBlock
+            {
+                Text = "Noch keine Songs geöffnet.", Foreground = StudioTheme.Muted, FontSize = 13,
+                TextWrapping = TextWrapping.Wrap,
+            });
+            return;
+        }
+        foreach (var song in available)
+        {
+            var thumb = new Border
+            {
+                Width = 44, Height = 44, CornerRadius = new CornerRadius(10), Background = StudioTheme.Selected,
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new FontIcon { Glyph = "\uE8D6", FontSize = 18, Foreground = StudioTheme.Ink },
+            };
+            var text = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock
+            {
+                Text = song.Title, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = StudioTheme.Ink, TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            text.Children.Add(new TextBlock
+            {
+                Text = song.Artist, FontSize = 12, Foreground = StudioTheme.Muted, TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            var layout = new Grid { ColumnSpacing = 12 };
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            layout.ColumnDefinitions.Add(new ColumnDefinition());
+            layout.Children.Add(thumb);
+            Grid.SetColumn(text, 1);
+            layout.Children.Add(text);
+            var item = new Button
+            {
+                Content = layout, HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(8),
+                CornerRadius = new CornerRadius(12), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                BorderThickness = new Thickness(0),
+            };
+            item.Resources["ButtonBackgroundPointerOver"] = StudioTheme.Selected;
+            item.Resources["ButtonBackgroundPressed"] = StudioTheme.Selected;
+            string path = song.Path;
+            AutomationProperties.SetName(item, $"{song.Title}, {song.Artist}");
+            item.Click += async (_, _) =>
+            {
+                if (!select.IsEnabled) return;
+                select.IsEnabled = false;
+                try
+                {
+                    status.Text = "Song wird geladen …";
+                    await LoadSong(path, Path.GetFileName(path));
+                }
+                catch (Exception error) { if (!closed) status.Text = error.Message; }
+                finally
+                {
+                    if (!closed)
+                    {
+                        select.IsEnabled = true;
+                        RefreshRecent();
+                    }
+                }
+            };
+            recentList.Children.Add(item);
+        }
     }
 
     private static void DeleteTemporary(string? path)
