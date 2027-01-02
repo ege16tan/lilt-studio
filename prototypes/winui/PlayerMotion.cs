@@ -2,8 +2,6 @@ using System;
 using System.Numerics;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI.ViewManagement;
 
@@ -49,43 +47,5 @@ internal static class PlayerMotion
         scale.InsertKeyFrame(0.58f, new Vector3(1.07f, 1.07f, 1), Ease(compositor));
         scale.InsertKeyFrame(1, Vector3.One);
         element.StartAnimation(scale);
-    }
-
-    internal static Grid Ring(float width, float height, float angle, int delay)
-    {
-        var host = new Grid { Width = width, Height = height, IsHitTestVisible = false };
-        var compositor = CompositionTarget.GetCompositorForCurrentThread();
-        var visual = compositor.CreateShapeVisual();
-        // A rotated ellipse can extend beyond its unrotated bounds. Give the
-        // shape visual a square viewport so it never cuts off the stroke.
-        var size = new Vector2(width, height);
-        visual.Size = new Vector2(Math.Max(width, height) + 2);
-        visual.Offset = new Vector3((size - visual.Size) / 2, 0);
-        var ellipse = compositor.CreateEllipseGeometry();
-        ellipse.Center = visual.Size / 2;
-        ellipse.Radius = size / 2 - new Vector2(1.5f);
-        var stroke = compositor.CreateSpriteShape(ellipse);
-        stroke.StrokeThickness = 3;
-        stroke.StrokeBrush = compositor.CreateColorBrush(StudioTheme.Ink.Color);
-        stroke.StrokeStartCap = stroke.StrokeEndCap = CompositionStrokeCap.Round;
-        stroke.CenterPoint = ellipse.Center;
-        stroke.RotationAngleInDegrees = angle;
-        visual.Shapes.Add(stroke);
-        ElementCompositionPreview.SetElementChildVisual(host, visual);
-        host.Loaded += Draw;
-        return host;
-
-        void Draw(object sender, RoutedEventArgs args)
-        {
-            host.Loaded -= Draw;
-            if (!Enabled) return;
-            var draw = compositor.CreateScalarKeyFrameAnimation();
-            draw.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
-            draw.DelayTime = TimeSpan.FromMilliseconds(delay);
-            draw.Duration = TimeSpan.FromMilliseconds(520 + width * 4);
-            draw.InsertKeyFrame(0, 0);
-            draw.InsertKeyFrame(1, 1, compositor.CreateCubicBezierEasingFunction(new(0.45f, 0), new(0.15f, 1)));
-            ellipse.StartAnimation("TrimEnd", draw);
-        }
     }
 }
